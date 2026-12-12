@@ -70,6 +70,6 @@ The registered laptop and the first valid phone remote keep the booth. To reconn
 
 ### Voice and feedback pilot
 
-Guests can attach a free voice dedication to a song request. Hold to record, release to stop, and listen back before sending. The browser and server enforce a five-second limit. The DJ can audition the clip in **Requested**, then deliberately send the approved clip to the booth from **Voice shout-outs & guest feedback**. Start it between songs. If browser autoplay is blocked, press Play on the booth laptop. No recording is public or automatically played. Voice clips are short-lived and kept in memory; they do not survive a server restart.
+Guests can attach a free voice dedication to a song request. Hold to record, release to stop, and listen back before sending. The browser and server enforce a five-second limit. The DJ can audition the clip in **Requested** on the paired phone (use earbuds if needed), then deliberately send the approved clip to the booth from **Voice shout-outs & guest feedback**. Start it between songs. If browser autoplay is blocked, press Play on the booth laptop. No recording is public or automatically played. Voice clips are short-lived and kept in memory; they do not survive a server restart.
 
 **How was your night?** accepts a 1–5 rating and an optional comment, visible only to the two booth devices. Feedback is separate from requests and retains the latest 50 entries. The footer credits and links to Ashiq Thaha; there are no tracking redirects.

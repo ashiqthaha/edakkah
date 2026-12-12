@@ -382,9 +382,14 @@ function renderVenueRequests(items=[]){
    if(item.dedication){const note=document.createElement('p');note.textContent=item.dedication;detail.append(note);}
   }
   if(item.hasVoice){
-   const preview=document.createElement('button');preview.type='button';preview.textContent='Listen privately';
-   preview.onclick=()=>void previewVoice(item.id,detail,preview);
-   detail.append(preview);
+   if(venueRole==='remote'){
+    const preview=document.createElement('button');preview.type='button';preview.textContent='Listen privately';
+    preview.title='Use earbuds or the phone speaker, not the venue PA';
+    preview.onclick=()=>void previewVoice(item.id,detail,preview);
+    detail.append(preview);
+   }else{
+    const notice=document.createElement('small');notice.textContent='Voice attached · review on the paired phone';detail.append(notice);
+   }
   }
   row.append(thumbImg(item.video,'thumb'),detail,actions);rows.append(row);
  }
@@ -539,7 +544,7 @@ $('guestForm').onsubmit=async e=>{
 function showVenue(out){
  const before=venueRole;venueRole=out.role??'guest';venueOnline=!!out.online;
  mode=venueRole==='laptop'?'host':'remote';locked=!!out.locked;
- if(before!==venueRole)crateVersion='';
+ if(before!==venueRole){crateVersion='';venueRequestsVersion='';}
  $('venuePanel').hidden=false;
  $('venueSetup').hidden=!(new URLSearchParams(location.search).has('setup')&&venueRole==='guest');
  $('venueStatus').textContent=venueRole==='laptop'?(locked?'Registered laptop · Locked':'Registered laptop · Live'):!venueOnline?'Deck offline':venueRole==='remote'?'Remote control · Live':'Live view';

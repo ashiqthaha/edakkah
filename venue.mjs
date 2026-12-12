@@ -143,7 +143,7 @@ export class Venue{
       return ok({ok:true});
     }
     if(type==='voice'||type==='voice-play'){
-      if(!remote&&(!isHost||stored.locked))return denied();
+      if(type==='voice'?!remote:!remote&&(!isHost||stored.locked))return denied();
       const approved=stored.dedications.some(x=>x.id===d.id);
       const clip=this.voices.get(d.id);
       if(!clip||(!approved&&!stored.requests.some(x=>x.id===d.id)))return this.error(404,'Voice clip expired.');
