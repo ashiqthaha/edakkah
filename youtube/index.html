@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=deck3">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=deck4">
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><div class="head-actions"><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
 <form id="pair" class="deck pairing" hidden><label for="code">Pairing code</label> <input type="text" id="code" maxlength="19" autocomplete="off" autocapitalize="characters" pattern="[A-Fa-f0-9]{10}(-[A-Fa-f0-9]{8})?" required> <label for="phoneName">Phone name (optional)</label> <input type="text" id="phoneName" maxlength="28" autocomplete="off"> <button class="btn-primary">Connect</button> <button id="cancelPair" type="button">Cancel</button><p id="pairNote" role="status"></p></form>
 <section class="decks" aria-label="YouTube decks">
 <section class="deck a">
  <div class="screen"><div class="screen-top"><span class="eyebrow">DECK A</span><span class="led" aria-hidden="true"></span></div><h2 id="titleA">Deck A</h2><p id="statusA" role="status">Waiting for YouTube…</p></div>
- <div class="jog" id="jogA" aria-hidden="true"><div class="jog-disc"><i></i></div><div class="jog-badge"><small>DECK</small><strong>A</strong></div></div>
+ <div class="jog" id="jogA"><div class="jog-disc" aria-hidden="true"><img class="jog-art" id="artA" alt="" hidden><i></i></div><div class="jog-pick" id="pickA" role="group" aria-label="Quick pick for deck A" hidden></div><p class="pick-cap" id="pickCapA" aria-hidden="true"></p><button class="jog-badge" id="pickBtnA" type="button" aria-expanded="false" aria-controls="pickA" aria-label="Quick pick a track for deck A"><small>PICK</small><strong>A</strong></button></div>
  <div class="transport"><button class="pause" data-pause="A" aria-label="Pause deck A"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="A" aria-label="Play deck A"><span class="ico">▶</span><span class="lbl">Play</span></button></div>
 </section>
 <section class="mix">
@@ -18,17 +18,20 @@
 </section>
 <section class="deck b">
  <div class="screen"><div class="screen-top"><span class="eyebrow">DECK B</span><span class="led" aria-hidden="true"></span></div><h2 id="titleB">Deck B</h2><p id="statusB" role="status">Waiting for YouTube…</p></div>
- <div class="jog" id="jogB" aria-hidden="true"><div class="jog-disc"><i></i></div><div class="jog-badge"><small>DECK</small><strong>B</strong></div></div>
+ <div class="jog" id="jogB"><div class="jog-disc" aria-hidden="true"><img class="jog-art" id="artB" alt="" hidden><i></i></div><div class="jog-pick" id="pickB" role="group" aria-label="Quick pick for deck B" hidden></div><p class="pick-cap" id="pickCapB" aria-hidden="true"></p><button class="jog-badge" id="pickBtnB" type="button" aria-expanded="false" aria-controls="pickB" aria-label="Quick pick a track for deck B"><small>PICK</small><strong>B</strong></button></div>
  <div class="transport"><button class="pause" data-pause="B" aria-label="Pause deck B"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="B" aria-label="Play deck B"><span class="ico">▶</span><span class="lbl">Play</span></button></div>
 </section>
 </section>
-<aside class="library"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
-<form id="add"><label for="urls">Paste YouTube links, one per line</label><textarea id="urls" rows="5" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button class="btn-primary">Add to crate</button></form><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><div id="tracks"></div></aside>
+<aside class="library" aria-label="Crate">
+<div class="lib-side"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
+<form id="add"><label for="urls">Paste YouTube links, one per line</label><textarea id="urls" rows="4" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button class="btn-primary">Add to crate</button></form><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section></div>
+<div class="lib-main"><div class="lib-cols" aria-hidden="true"><span>#</span><span></span><span>Track</span><span>Send to deck</span></div><div id="tracks"></div></div>
+</aside>
 <section id="sources" class="sources standby" aria-label="YouTube source players" inert>
 <div class="eyebrow">PLAYBACK SOURCE · YOUTUBE</div><div class="source-grid">
 <section id="sourceA" class="standby" inert><h3>Deck A source</h3><div class="yt-frame" id="frameA"><div id="playerA"></div></div></section>
 <section id="sourceB" class="standby" inert><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script src="deck.js?v=deck3"></script>
+<script src="deck.js?v=deck4"></script>
 </html>
