@@ -4,6 +4,19 @@ const digest=async x=>new Uint8Array(await crypto.subtle.digest('SHA-256',new Te
 const hash=async x=>Array.from(await digest(x),v=>v.toString(16).padStart(2,'0')).join('');
 const same=async(a,b)=>{if(typeof a!=='string'||a.length>256)return false;const [x,y]=await Promise.all([digest(a),digest(b)]);let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;};
 const clock=()=>Date.now();
+const guestText=(x,max)=>typeof x==='string'?x.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/g,' ').trim().slice(0,max):'';
+function youtubeVideo(link){
+  if(typeof link!=='string'||link.length>500)return '';
+  try{
+    const u=new URL(link);
+    if(u.protocol!=='https:'||u.username||u.password||u.port)return '';
+    const parts=u.pathname.split('/').filter(Boolean);
+    const v=u.hostname==='youtu.be'&&parts.length===1?parts[0]:
+      ['www.youtube.com','youtube.com','m.youtube.com','music.youtube.com'].includes(u.hostname)?
+        (u.pathname==='/watch'?u.searchParams.get('v'):parts.length===2&&['shorts','live','embed'].includes(parts[0])?parts[1]:''):'';
+    return VIDEO.test(v??'')?v:'';
+  }catch{return '';}
+}
 export const venueConfigured=e=>Boolean(e.EDAKKAH_LAPTOP_KEY||e.EDAKKAH_REMOTE_CODE);
 export const venueEnabled=e=>typeof e.EDAKKAH_LAPTOP_KEY==='string'&&e.EDAKKAH_LAPTOP_KEY.length>=16&&typeof e.EDAKKAH_REMOTE_CODE==='string'&&e.EDAKKAH_REMOTE_CODE.length>=8&&e.EDAKKAH_LAPTOP_KEY!==e.EDAKKAH_REMOTE_CODE;
 export async function venueEdge(request,env,path,d,send,json,error){
@@ -12,7 +25,7 @@ export async function venueEdge(request,env,path,d,send,json,error){
   const cookie=name=>request.headers.get('Cookie')?.split(';').find(x=>x.trim().startsWith(name+'='))?.split('=')[1]??'';
   const host=cookie('edakkah_host'),remote=cookie('edakkah_remote');
   const data={host,remote,remoteEpoch:await hash(env.EDAKKAH_REMOTE_CODE)};
-  if(['register','request-remote','suggest'].includes(type)){
+  if(['register','request-remote'].includes(type)){
     const ip=request.headers.get('CF-Connecting-IP')??'local';
     if(!(await env.PAIR_LIMIT.limit({key:'venue:'+type+':'+ip})).success)return error(429,'Try again in a minute.');
   }
@@ -26,7 +39,7 @@ export async function venueEdge(request,env,path,d,send,json,error){
   if(type==='broadcast'){data.state=d.state;data.ack=d.ack;}
   if(type==='command')data.action=d.action;
   if(type==='laptop-lock')data.locked=d.locked;
-  if(type==='suggest')data.ids=d.ids;
+  if(type==='suggest')Object.assign(data,{url:d.url,name:d.name,dedication:d.dedication,ticket:d.ticket});
   if(type==='moderate'){data.id=d.id;data.accept=d.accept===true;}
   const r=await send(env,'edakkah-venue-v1','venue/'+type,data);
   if(!r.ok)return r;
@@ -44,7 +57,7 @@ export async function venueEdge(request,env,path,d,send,json,error){
 export class Venue{
   constructor(storage,parseAction,parseState,json,error){
     Object.assign(this,{storage,parseAction,parseState,json,error});this.tail=Promise.resolve();
-    this.state=null;this.seen=0;this.commands=[];this.seq=0;
+    this.state=null;this.seen=0;this.commands=[];this.seq=0;this.tickets=new Map();
   }
   fetch(type,d){
     const task=this.tail.then(()=>this.run(type,d));this.tail=task.catch(()=>{});return task;
@@ -55,39 +68,50 @@ export class Venue{
     const save=()=>this.storage.put('venue',stored);
     const now=clock(),online=!!this.state&&now-this.seen<10000;
     const isHost=TOKEN.test(d.host??'')&&await hash(d.host)===stored.host;
-    stored.remotes=stored.remotes.filter(x=>x.expires>now);
+    stored.remotes=stored.remotes.filter(x=>x.expires>now).slice(0,1);
+    stored.approved??=[];stored.dedications??=[];
     const remoteId=TOKEN.test(d.remote??'')?await hash(d.remote):'';
     const remote=stored.remoteEpoch===d.remoteEpoch?stored.remotes.find(x=>x.id===remoteId):null;
     const role=isHost?'laptop':remote?'remote':'guest';
     const privateFields=role==='guest'?{}:{requests:stored.requests,locked:!!stored.locked};
     const state=online?this.state:null;
+    const dedications=stored.dedications;
     const publicDeck=deck=>({...deck,title:state.crate.find(x=>x.id===deck.video)?.name??''});
-    if(type==='view')return ok({enabled:true,role,online,state:state&&role==='guest'?{A:publicDeck(state.A),B:publicDeck(state.B),fade:state.fade}:state,...privateFields});
+    if(type==='view')return ok({enabled:true,role,online,state:state&&role==='guest'?{A:publicDeck(state.A),B:publicDeck(state.B),fade:state.fade}:state,dedications,...privateFields});
     if(type==='register'){
       if(isHost)return ok({enabled:true,role:'laptop'});
       if(!d.epoch||stored.hostEpoch===d.epoch)return denied();
       const token=random();stored.host=await hash(token);stored.hostEpoch=d.epoch;
-      stored.remotes=[];stored.locked=false;this.state=null;this.commands=[];this.seen=0;await save();
+      stored.remotes=[];stored.locked=false;stored.approved=[];stored.dedications=[];this.state=null;this.commands=[];this.seen=0;await save();
       return ok({enabled:true,role:'laptop',cookie:token});
     }
     if(type==='request-remote'){
-      if(!online||!d.epoch)return ok({enabled:true,role:'guest'});
+      if(!online||!d.epoch||isHost)return ok({enabled:true,role:isHost?'laptop':'guest'});
       if(d.epoch!==stored.remoteEpoch){stored.remotes=[];stored.remoteEpoch=d.epoch;this.commands=[];}
       if(remote&&stored.remotes.includes(remote))return ok({enabled:true,role:'remote'});
-      if(stored.remotes.length>=4)return ok({enabled:true,role:'guest'});
+      if(stored.remotes.length>=1)return ok({enabled:true,role:'guest'});
       const token=random();
       stored.remotes.push({id:await hash(token),expires:now+LIFE});await save();
       return ok({enabled:true,role:'remote',cookie:token});
     }
+    if(type==='guest-ticket'){
+      if(role!=='guest')return denied();
+      for(const [key,expires] of this.tickets)if(expires<=now)this.tickets.delete(key);
+      if(this.tickets.size>=1000)return this.error(429,'The request desk is busy. Refresh in a minute.');
+      const ticket=random();this.tickets.set(ticket,now+30*60000);
+      return ok({ticket});
+    }
     if(type==='suggest'){
-      const ids=d.ids;
+      if(role!=='guest')return denied();
       if(!online)return this.error(409,'The deck is offline.');
-      if(!Array.isArray(ids)||!ids.length||ids.length>5||ids.some(x=>typeof x!=='string'||!VIDEO.test(x)))return this.error(400,'Add up to five YouTube links.');
-      const fresh=[...new Set(ids)].filter(id=>!stored.requests.some(x=>x.video===id));
-      if(stored.requests.length+fresh.length>30)return this.error(429,'The request queue is full.');
-      for(const id of fresh)stored.requests.push({id:stored.nextRequest++,video:id});
-      if(fresh.length)await save();
-      return ok({ok:true,added:fresh.length});
+      if(!TOKEN.test(d.ticket??'')||!(this.tickets.get(d.ticket)>now))return this.error(409,'Refresh to send a new request.');
+      const video=youtubeVideo(d.url),name=guestText(d.name,48),dedication=guestText(d.dedication,180);
+      if(!video||!name)return this.error(400,'Add your name and one valid YouTube video link.');
+      if(stored.requests.some(x=>x.video===video)||stored.approved.some(x=>x.video===video))return this.error(409,'That song is already waiting for the DJ.');
+      if(stored.requests.length>=30)return this.error(429,'The request queue is full.');
+      stored.requests.push({id:stored.nextRequest++,video,name,dedication});
+      await save();this.tickets.delete(d.ticket);
+      return ok({ok:true,added:1});
     }
     if(type==='laptop-lock'){
       if(!remote)return denied();
@@ -101,14 +125,15 @@ export class Venue{
       if(index<0)return this.error(404,'Request already handled.');
       if(d.accept&&!online)return this.error(409,'The deck is offline.');
       this.commands=this.commands.filter(x=>now-x.at<8000);
-      if(d.accept&&this.commands.length>=80)return this.error(429,'Try again in a moment.');
+      if(d.accept&&(this.commands.length>=80||stored.approved.length>=30))return this.error(429,'Try again in a moment.');
       if(d.accept){
-        const ids=new Set(this.state.crate.map(x=>x.id));
+        const ids=new Set([...this.state.crate.map(x=>x.id),...stored.approved.map(x=>x.video)]);
         for(const cmd of this.commands){if(cmd.kind==='add')for(const id of cmd.ids)ids.add(id);else if(cmd.kind==='load')ids.add(cmd.video);}
         if(ids.size>=50&&!ids.has(stored.requests[index].video))return this.error(409,'The main queue is full. Request kept.');
       }
-      const [item]=stored.requests.splice(index,1);await save();
-      if(d.accept)this.commands.push({kind:'add',ids:[item.video],at:now,seq:++this.seq});
+      const [item]=stored.requests.splice(index,1);
+      if(d.accept)stored.approved.push(item);
+      await save();
       return ok({ok:true});
     }
     if(type==='broadcast'){
@@ -116,7 +141,24 @@ export class Venue{
       this.state=this.parseState(d.state);this.seen=now;
       const ack=Number.isSafeInteger(d.ack)?Math.max(0,d.ack):0;
       this.seq=Math.max(this.seq,ack);this.commands=this.commands.filter(x=>now-x.at<8000&&x.seq>ack);
-      return ok({role,online:true,commands:this.commands,requests:stored.requests,locked:!!stored.locked});
+      const crateIds=new Set(this.state.crate.map(x=>x.id));
+      const delivered=stored.approved.filter(x=>crateIds.has(x.video));
+      if(delivered.length){
+        stored.approved=stored.approved.filter(x=>!crateIds.has(x.video));
+        for(const item of delivered)if(item.name){
+          const title=this.state.crate.find(x=>x.id===item.video)?.name||'';
+          stored.dedications.unshift({id:item.id,video:item.video,title,name:item.name,dedication:item.dedication});
+        }
+        stored.dedications=stored.dedications.slice(0,5);
+        await save();
+      }
+      // An approved song is retried across disconnects and restarts until the laptop reports it in the crate.
+      if(stored.approved.length&&this.commands.length<80){
+        const pendingIds=new Set(this.commands.flatMap(c=>c.kind==='add'?c.ids:[]));
+        const ids=stored.approved.map(x=>x.video).filter(id=>!pendingIds.has(id)).slice(0,20);
+        if(ids.length)this.commands.push({kind:'add',ids,seq:++this.seq,at:now});
+      }
+      return ok({role,online:true,commands:this.commands,requests:stored.requests,locked:!!stored.locked,dedications:stored.dedications});
     }
     if(type==='command'){
       if(!remote||!online)return denied();

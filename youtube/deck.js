@@ -13,6 +13,7 @@ let crateTab='main';
 const requestTitles=new Map();
 let venue=false,venueRole='guest',venueOnline=false,venueRequestsVersion='',venueEpoch=0,venueLockBusy=false;
 let rosterVersion='',cueVersion='';
+let guestTicket='',guestBusy=false,guestSent=false,dedicationVersion='';
 const MAX_REMOTES=4;
 const picker={side:null,rows:[],active:-1};
 let remoteCrate=[];
@@ -230,10 +231,7 @@ $('cancelPair').onclick=()=>{$('pair').hidden=true;$('pairNote').textContent='';
 $('fade').oninput=e=>{if(mode==='host'){if(!locked)useFade(e.target.value);return;}if(!canPlay)return;paintFade(e.target.value);lastTouch=Date.now();pendingFade=Number(e.target.value);if(!fadeTimer)fadeTimer=setTimeout(flushFade,70);};
 $('fade').onchange=()=>{if(mode==='remote')flushFade();};
 $('add').onsubmit=async e=>{e.preventDefault();if(mode==='host'&&locked)return;const {ids,invalid}=idsFrom($('urls').value);if(!ids.length){$('note').textContent='Paste a valid YouTube video link.';return;}
-if(venue&&venueRole==='guest'){
- try{const out=await api('venue/suggest',{ids:ids.slice(0,5)});$('note').textContent=out.added?out.added+' request(s) sent.':'Already requested.';$('urls').value='';}
- catch(e){$('note').textContent=e.message;}return;
-}
+if(venue&&venueRole==='guest')return;
 if(mode==='remote'){if(await sendCommand({kind:'add',ids})){$('urls').value='';$('note').textContent=ids.length+' link(s) sent to laptop'+(invalid?' (some links skipped).':'.');}return;}
 const n=addIds(ids);$('note').textContent=n+' added. '+(invalid?invalid+' invalid or unsupported. ':'')+'Up to 20 links per paste; crate holds 50.';if(n)$('urls').value='';};
 $('startSession').onsubmit=async e=>{e.preventDefault();if(host)return;$('create').disabled=true;
@@ -297,6 +295,9 @@ function updateVenueControls(){
  $('fade').disabled=!play;
  $('urls').disabled=$('addButton').disabled=localLock||(!local&&!venueOnline);
  $('libMain').hidden=guest;
+ $('studio-crate').hidden=guest;
+ $('guestRequest').hidden=!guest||!$('venueSetup').hidden;
+ $('guestSubmit').disabled=!venueOnline||!guestTicket||guestBusy||guestSent;
  $('tracks').inert=!play;
  setCrateTab(crateTab);
  $('requestRows').inert=localLock||(!local&&!venueOnline);
@@ -306,7 +307,7 @@ function updateVenueControls(){
  $('count').hidden=guest;
  $('urlLabel').textContent=guest?'Suggest up to five YouTube links':'Paste YouTube links, one per line';
  $('addButton').textContent=guest?'Request songs':'Add to crate';
- $('venueRemote').hidden=!guest||!venueOnline||!$('venuePasscode').hidden;
+ $('venueRemote').hidden=!guest||!new URLSearchParams(location.search).has('remote')||!venueOnline||!$('venuePasscode').hidden;
  for(const b of document.querySelectorAll('[data-play], [data-pause]')){
    const side=b.dataset.play||b.dataset.pause;
    b.disabled=!play||!(local?decks[side].ready&&decks[side].video:decks[side].remoteVideo);
@@ -359,20 +360,50 @@ function renderVenueRequests(items=[]){
   const link=document.createElement('a');link.href='https://www.youtube.com/watch?v='+item.video;link.target='_blank';link.rel='noopener noreferrer';link.dataset.requestVideo=item.video;link.textContent=requestTitles.get(item.video)||'YouTube '+item.video;
   const actions=document.createElement('div');
   for(const accept of [true,false]){
-   const b=document.createElement('button');b.type='button';b.textContent=accept?'Add to main queue':'Dismiss';if(accept)b.className='btn-primary';
+   const b=document.createElement('button');b.type='button';b.textContent=accept?'Approve & queue':'Dismiss';if(accept)b.className='btn-primary';
    b.onclick=async()=>{
     const feedback=$('requestStatus');
     const buttons=[...actions.querySelectorAll('button')];buttons.forEach(x=>x.disabled=true);
-    try{await api('venue/moderate',{id:item.id,accept});feedback.textContent=accept?'Added to main queue.':'Request dismissed.';}
+    try{await api('venue/moderate',{id:item.id,accept});feedback.textContent=accept?'Approved. Sending to the booth.':'Request dismissed.';}
     catch(e){feedback.textContent=e.message;buttons.forEach(x=>x.disabled=false);}
     feedback.hidden=false;
    };
    actions.append(b);
   }
-  row.append(thumbImg(item.video,'thumb'),link,actions);rows.append(row);
+  const detail=document.createElement('section');detail.className='request-detail';
+  detail.append(link);
+  if(item.name){
+   const from=document.createElement('small');from.textContent='From '+item.name;detail.append(from);
+   if(item.dedication){const note=document.createElement('p');note.textContent=item.dedication;detail.append(note);}
+  }
+  row.append(thumbImg(item.video,'thumb'),detail,actions);rows.append(row);
  }
  void labelRequests(rows);
 }
+function showDedications(items=[]){
+ const version=JSON.stringify(items);if(version===dedicationVersion)return;dedicationVersion=version;
+ $('dedicationBoard').hidden=!items.length;
+ const cards=$('dedicationRows');cards.replaceChildren();
+ for(const item of items){
+  const card=document.createElement('article');
+  const title=document.createElement('a');title.href='https://www.youtube.com/watch?v='+item.video;title.target='_blank';title.rel='noopener noreferrer';title.textContent=item.title&&item.title!==item.video?item.title:'YouTube song';
+  const from=document.createElement('small');from.textContent='Requested by '+item.name;
+  card.append(from,title);
+  if(item.dedication){const note=document.createElement('p');note.textContent=item.dedication;card.append(note);}
+  cards.append(card);
+ }
+}
+$('guestForm').onsubmit=async e=>{
+ e.preventDefault();
+ if(venueRole!=='guest'||!venueOnline||!guestTicket||guestBusy||guestSent)return;
+ guestBusy=true;updateVenueControls();
+ try{
+  await api('venue/suggest',{url:$('guestUrl').value.trim(),name:$('guestName').value,dedication:$('guestNote').value,ticket:guestTicket});
+  guestSent=true;guestTicket='';$('guestForm').reset();
+  $('guestFeedback').textContent='Sent to the DJ. Refresh to request another song.';
+ }catch(e){$('guestFeedback').textContent=e.message;}
+ finally{guestBusy=false;updateVenueControls();}
+};
 function showVenue(out){
  const before=venueRole;venueRole=out.role??'guest';venueOnline=!!out.online;
  mode=venueRole==='laptop'?'host':'remote';locked=!!out.locked;
@@ -383,6 +414,7 @@ function showVenue(out){
  updateSources();
  if(venueRole!=='laptop')renderRemote(out.state?{...out.state,crate:out.state.crate??[]}:{A:{video:'',status:'Deck offline'},B:{video:'',status:'Deck offline'},crate:[],fade:-1});
  if(venueRole!=='guest')renderVenueRequests(out.requests);
+ showDedications(out.dedications);
  updateVenueControls();
 }
 async function venuePoll(epoch){
@@ -429,7 +461,11 @@ $('venueSetup').onsubmit=async e=>{
   if(!out.enabled){startLegacy();return;}
   venue=true;
   if(out.role==='laptop')save();
-  showVenue(out);if(out.role==='laptop'&&crate.length){warmYT();needTitles(crate.map(x=>x.id));}
+  showVenue(out);
+  if(out.role==='guest'&&!$('guestRequest').hidden){
+   void api('venue/guest-ticket',{}).then(r=>{guestTicket=r.ticket;updateVenueControls();}).catch(e=>{$('guestFeedback').textContent=e.message;});
+  }
+  if(out.role==='laptop'&&crate.length){warmYT();needTitles(crate.map(x=>x.id));}
   venuePoll(++venueEpoch);
  }catch{$('venuePanel').hidden=false;$('venueStatus').textContent='Could not connect to Edakkah. Refresh to retry.';return;}
  finally{document.querySelector('#host').inert=false;}

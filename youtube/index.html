@@ -1,8 +1,10 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=studio1">
-<script src="appearance.js?v=1"></script>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><nav class="studio-nav" aria-label="Studio panels"><a href="#console"><span aria-hidden="true">▦</span> Console</a><a href="#studio-mixer"><span aria-hidden="true">≡</span> Mixer</a><a href="#studio-crate"><span aria-hidden="true">▤</span> Crate</a></nav><div class="head-actions"><label class="skin-control">Skin <select id="deckSkin"><option value="classic">Classic</option><option value="studio">Studio</option></select></label><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=dedication1">
+<script src="appearance.js?v=2"></script>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><nav class="studio-nav" aria-label="Studio panels"><a href="#console"><span aria-hidden="true">▦</span> Console</a><a href="#studio-mixer"><span aria-hidden="true">≡</span> Mixer</a><a href="#studio-crate"><span aria-hidden="true">▤</span> Crate</a></nav><div class="head-actions"><label class="skin-control">Skin <select id="deckSkin"><option value="classic">Classic</option><option value="studio">Studio</option><option value="rock">Rock ’n’ Roll</option></select></label><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
+<div class="rock-marquee"><div><span class="rock-kicker">HOLIDAY EDITION · 12.12</span><p>Rock <em>’n’</em> Roll</p></div><span class="rock-event">KAGW <small>CHRISTMAS &amp; NEW YEAR</small></span></div>
+<details class="rock-details"><summary>About tonight</summary><div><p><strong>Hosted by</strong><a href="https://kagw.com/our-events/">Kerala Association of Greater Washington</a><span>Bringing together the DMV Malayali community since 1975.</span></p><p><strong>Venue</strong><span>Freedom High School · Chantilly, VA</span><span>December 12, 2026</span></p><p><strong>Dinner by</strong><span>Sundara Indian Restaurant &amp; Cafe</span></p></div></details>
 <section id="venuePanel" class="deck pairing" hidden>
 <p id="venueStatus" role="status">Connecting to the live deck…</p>
 <button id="venueLock" type="button" hidden>Lock laptop</button>
@@ -10,12 +12,23 @@
 <form id="venuePasscode" hidden><label for="venueCode">Remote passcode</label><input id="venueCode" type="password" autocomplete="off" maxlength="256" required> <button>Continue</button> <button id="venueCancel" type="button">Cancel</button></form>
 <form id="venueSetup" hidden><label for="venueLaptopKey">Laptop setup key</label><input id="venueLaptopKey" type="password" autocomplete="off" maxlength="256" required> <button>Register this browser</button></form>
 </section>
+<section id="guestRequest" class="guest-request" hidden aria-labelledby="guestWelcome">
+ <div class="guest-copy"><small>EDAKKAH · THE REQUEST LINE</small><h1 id="guestWelcome">Welcome to the dance floor.</h1><p>Pick a song for the DJ. If approved, it joins the crate and your name and dedication can appear on the disco board.</p></div>
+ <form id="guestForm">
+  <label for="guestUrl">YouTube video link</label><input id="guestUrl" type="url" required maxlength="500" placeholder="https://youtu.be/…" inputmode="url" autocomplete="off">
+  <label for="guestName">Your name</label><input id="guestName" type="text" required maxlength="48" autocomplete="nickname">
+  <label for="guestNote">Dedication <small>optional</small></label><textarea id="guestNote" maxlength="180" rows="2" placeholder="Who’s this one for?"></textarea>
+  <button type="submit" id="guestSubmit" class="btn-primary" disabled>Send to the DJ</button>
+  <p id="guestFeedback" role="status">One song per page. Refresh to make another request.</p>
+ </form>
+</section>
+<section id="dedicationBoard" class="disco-board" hidden aria-labelledby="discoTitle"><div class="disco-heading"><span aria-hidden="true"></span><h2 id="discoTitle">Disco dedications</h2></div><div id="dedicationRows" aria-live="polite"></div></section>
 <form id="pair" class="deck pairing" hidden><label for="code">Pairing code</label> <input type="text" id="code" maxlength="19" autocomplete="off" autocapitalize="characters" pattern="[A-Fa-f0-9]{10}(-[A-Fa-f0-9]{8})?" required> <label for="phoneName">Phone name (optional)</label> <input type="text" id="phoneName" maxlength="28" autocomplete="off"> <button class="btn-primary">Connect</button> <button id="cancelPair" type="button">Cancel</button><p id="pairNote" role="status"></p></form>
 <section class="decks" id="console" aria-label="YouTube decks">
 <section class="deck a">
  <div class="screen"><div class="screen-top"><span class="eyebrow">DECK A</span><span class="led" aria-hidden="true"></span></div><h2 id="titleA">Deck A</h2><p id="statusA" role="status">Waiting for YouTube…</p></div>
  <div class="jog" id="jogA"><div class="jog-disc" aria-hidden="true"><img class="jog-art" id="artA" alt="" hidden><i></i></div><button class="jog-badge" id="pickBtnA" type="button" aria-expanded="false" aria-controls="picker" aria-label="Pick a track for deck A"><small>PICK</small><strong>A</strong></button></div>
- <div class="transport"><button class="pause" data-pause="A" aria-label="Pause deck A"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="A" aria-label="Play deck A"><span class="ico">▶</span><span class="lbl">Play</span></button></div>
+ <div class="transport"><button class="pause" data-pause="A" aria-label="Pause deck A"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="A" aria-label="Play deck A"><span class="ico">▶︎</span><span class="lbl">Play</span></button></div>
 </section>
 <section class="mix" id="studio-mixer">
  <div class="eyebrow mix-head">MIXER <span class="panel-index">MASTER</span></div>
@@ -27,7 +40,7 @@
 <section class="deck b">
  <div class="screen"><div class="screen-top"><span class="eyebrow">DECK B</span><span class="led" aria-hidden="true"></span></div><h2 id="titleB">Deck B</h2><p id="statusB" role="status">Waiting for YouTube…</p></div>
  <div class="jog" id="jogB"><div class="jog-disc" aria-hidden="true"><img class="jog-art" id="artB" alt="" hidden><i></i></div><button class="jog-badge" id="pickBtnB" type="button" aria-expanded="false" aria-controls="picker" aria-label="Pick a track for deck B"><small>PICK</small><strong>B</strong></button></div>
- <div class="transport"><button class="pause" data-pause="B" aria-label="Pause deck B"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="B" aria-label="Play deck B"><span class="ico">▶</span><span class="lbl">Play</span></button></div>
+ <div class="transport"><button class="pause" data-pause="B" aria-label="Pause deck B"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="B" aria-label="Play deck B"><span class="ico">▶︎</span><span class="lbl">Play</span></button></div>
 </section>
 </section>
 <aside class="library" id="studio-crate" aria-label="Crate">
@@ -56,5 +69,5 @@
 <section id="sourceB" class="standby" inert><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script type="module" src="deck.js?v=venue6"></script>
+<script type="module" src="deck.js?v=dedication1"></script>
 </html>

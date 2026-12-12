@@ -63,3 +63,7 @@ Set two different server-only secrets: `EDAKKAH_LAPTOP_KEY` (random, at least 16
 ### Appearance
 
 Use **Skin → Studio** for the slate-and-amber workstation look, or **Classic** to return to the default. The choice is saved separately on each browser and never alters a live session or playback.
+
+### Party requests
+
+The registered laptop and the first valid phone remote keep the booth. To reconnect an expired phone session, open `/?remote` and use the server-configured remote code. The public page offers a guest form with one submission per page load, a required display name, and an optional dedication. DJs review requests in **Crate → Requested**. Approval queues the song on the laptop; only once the laptop confirms it in the crate can its dedication show up on the public disco board. Guests never receive pending requests.
