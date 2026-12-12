@@ -4,7 +4,7 @@ YouTube opens first. The laptop runs both visible YouTube players and sends soun
 
 ## Host on Cloudflare Workers (no Oracle required)
 
-Use the **Workers** deployment, not a static Pages upload. Cloudflare hosts the page and a short-lived pairing room via a SQLite-backed Durable Object. The laptop still plays YouTube directly to the amp. A public site visit cannot control a room without its one-time pairing code.
+Use the **Workers** deployment, not a static Pages upload. Cloudflare hosts the page and a short-lived pairing room via a SQLite-backed Durable Object. The laptop still plays YouTube directly to the amp. A public site visit cannot control a room without a short-lived pairing code.
 
 From the repository root with Node.js 22+:
 
@@ -35,16 +35,16 @@ location / {
 }
 ```
 
-The snippet belongs inside the new host's existing TLS server block. It is not a complete Nginx or DNS setup. Test the configuration before reloading and keep port 8787 closed to the internet. The Node server intentionally binds to loopback by default. Public HTTPS access serves the page, but a private room code is required to control a specific laptop. The code can pair only one phone; keep it private. Simply opening the address does not grant control. Pairings are in memory and reset on server restart; the crate is saved in the laptop browser on that hostname.
+The snippet belongs inside the new host's existing TLS server block. It is not a complete Nginx or DNS setup. Test the configuration before reloading and keep port 8787 closed to the internet. The Node server intentionally binds to loopback by default. Public HTTPS access serves the page, but a private room code is required to control a specific laptop. Each invite pairs one phone; up to four phones can be connected to a laptop session. Simply opening the address does not grant control. Pairings are in memory and reset on server restart; the crate is saved in the laptop browser on that hostname.
 
 ## Party setup
 
-1. **Laptop:** Open the HTTPS address in desktop Chrome, connect the amp, and keep the screen awake and the Edakkah tab visible. Click **Pair a phone**.
+1. **Laptop:** Open the HTTPS address in desktop Chrome, connect the amp, and keep the screen awake and the Edakkah tab visible. Set a four-digit recovery PIN and click **Pair a phone**.
 2. **Phone:** Open the same address, tap **Join laptop session**, and enter the ten-character code shown on the laptop. You can also open the website with `?remote` after the final slash.
 3. **YouTube app:** Tap **Share → Copy link**. Paste it into the same **Crate** field on either device. You can paste several links at once (up to 20 per submission). Check that they appear on both screens. This uses copy/paste, not an iPhone Share-sheet extension.
 4. **Start the set:** Load one track to each deck. On the laptop, press Play in the visible YouTube players. Start with the fader at A so the crowd hears A only; start the cued B track close to the transition, then slide toward B. When B is up, pause A and cue the next track on A. Phone Play may be blocked by the browser; use the laptop's native Play button if the deck reports that.
 5. **Soundcheck:** Test the actual tracks, both fader ends, both tracks playing, and Renoir's Premium behavior in the exact laptop browser. Not all videos allow embeds, not every signed-in browser applies Premium to embeds, and a queued link is not an offline or prebuffered file. If the phone disconnects, the audio stays on the laptop. Keep a long mix ready as a backup.
 
-To end remote access without stopping playback, click **End pairing** on the laptop. Use a new code to remove prior remotes.
+Pairing the first phone locks the laptop’s Edakkah crate and fader and makes that phone admin. Only the admin phone can open and see a new one-use invite, assign one playback controller, remove a phone, or send a private cue note/link. Other phones can queue songs without controlling playback. A fifth phone is refused until one disconnects or is removed. Use the recovery PIN on the laptop or the admin phone to unlock the mixer. The PIN is rate-limited. The app lock does not disable native YouTube controls or secure the laptop itself. To revoke all phone access, unlock the mixer and click **End pairing** on the laptop. Closing a tab, clearing browser storage, or restarting the browser can interrupt playback; keep the laptop tab visible.
 
 The older local-file mixer is retained in `dist/` as a standalone v0.3 build, separate from YouTube mode. You do not need it for this setup.

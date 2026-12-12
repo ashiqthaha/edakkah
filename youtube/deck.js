@@ -7,6 +7,43 @@ const storeKey='edakkah-youtube-crate';
 let crate=[];
 try{const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');if(Array.isArray(saved))crate=saved.filter(x=>typeof x?.id==='string'&&videoPattern.test(x.id)&&typeof x.name==='string').slice(0,50)}catch{}
 let host=null,remote=null,ack=0,mode='host',apiStarted=false,fade=Number($('fade').value);
+let locked=false,inviteUntil=0,remoteCount=0,bootstrapping=true,admin=false,canPlay=false,invite='';
+let rosterVersion='',cueVersion='';
+const MAX_REMOTES=4;
+const SESSION='edakkah-active-session-v1';
+function saveSession(){try{if(host||remote)sessionStorage.setItem(SESSION,JSON.stringify({host,remote,ack,locked,fade,decks:sides.map(side=>decks[side].video)}));else sessionStorage.removeItem(SESSION);}catch{}}
+function roomAccess(data){
+ if(typeof data.locked==='boolean')locked=data.locked;
+ if(Number.isInteger(data.count))remoteCount=data.count;
+ if(Number.isFinite(data.inviteUntil))inviteUntil=data.inviteUntil;
+ if(typeof data.bootstrapping==='boolean')bootstrapping=data.bootstrapping;
+ if(typeof data.admin==='boolean')admin=data.admin;
+ if(typeof data.canPlay==='boolean')canPlay=data.canPlay;
+ if(typeof data.invite==='string')invite=data.invite;
+ if(Array.isArray(data.devices))renderDevices(data.devices);
+ if(Array.isArray(data.cues))renderCues(data.cues);
+ updateControls();
+}
+function updateControls(){
+const joined=mode==='remote', localLock=mode==='host'&&locked;
+$('fade').disabled=localLock||(joined&&!canPlay);
+$('urls').disabled=localLock;
+$('add').querySelector('button').disabled=localLock;
+$('tracks').inert=localLock;
+ for(const b of $('tracks').querySelectorAll('button'))b.disabled=joined&&!canPlay;
+ for(const b of document.querySelectorAll('[data-play], [data-pause]'))b.disabled=!canPlay;
+ $('adminPanel').hidden=!joined||!admin;
+ $('myCues').hidden=!joined||!$('cueList').childElementCount;
+$('startSession').hidden=joined||!!host;
+$('recovery').hidden=joined?!admin:!host;
+$('close').hidden=joined||!host||localLock;
+$('disconnect').hidden=!joined;
+$('remoteMode').hidden=joined||localLock||!!host;
+$('unlockHost').hidden=!locked;
+$('inviteHost').hidden=joined?!admin:!bootstrapping;
+$('inviteHost').disabled=remoteCount>=MAX_REMOTES;
+$('roomNotice').textContent=host||remote?(remoteCount+' of '+MAX_REMOTES+' phones paired. '+(localLock?'Laptop mixer locked. YouTube’s player controls remain available.':joined?(admin?'Admin · ':'')+(canPlay?'Playback control.':'Queue only.'):'Laptop mixer unlocked.')):'';
+}
 const base=(location.pathname.endsWith('/')?location.pathname:location.pathname.replace(/[^/]+$/,''));
 function extract(raw){try{const url=new URL(raw);if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.port)return null;
   const prefix=url.pathname.split('/').filter(Boolean);
@@ -42,50 +79,106 @@ if(a.kind==='play')d.player.playVideo();
 if(a.kind==='pause')d.player.pauseVideo();}
 function renderCrate(container,items,isRemote){container.replaceChildren();
 for(const row of items){const el=document.createElement('div');el.className='track';const title=document.createElement('span');title.textContent=row.name;
-const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}}
+const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.disabled=isRemote&&!canPlay;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):!locked&&load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}}
 function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status},B:{video:decks.B.video,status:decks.B.status}};}
 async function api(path,body){const res=await fetch(base+'api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4500),cache:'no-store'});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error??'Request failed'),{status:res.status});return data;}
 let hostNote='';
+function inviteNotice(code){
+ if(inviteUntil<=Date.now())return '';
+ if(mode==='host'&&bootstrapping)return 'First phone only. Code: '+code;
+ if(mode==='remote'&&admin&&invite)return 'Share this one-use invite (two minutes): '+code+'-'+invite;
+ return '';
+}
+function renderDevices(devices){
+ const version=JSON.stringify(devices);if(version===rosterVersion)return;rosterVersion=version;
+ const select=$('cueTo'),prior=select.value;select.replaceChildren();$('devices').replaceChildren();
+ for(const d of devices){
+  const opt=document.createElement('option');opt.value=d.id;opt.textContent=d.name;select.append(opt);
+  const row=document.createElement('div');row.className='track';
+  const text=document.createElement('span');text.textContent=d.name+(d.admin?' · Admin':'')+(d.canPlay?' · On deck':' · Queue only');
+  const group=document.createElement('div');
+  if(!d.canPlay){const b=document.createElement('button');b.textContent=d.admin?'Take playback':'Give playback';b.onclick=()=>manage('grant',{deviceId:d.id});group.append(b);}
+  if(!d.admin){const b=document.createElement('button');b.textContent='Remove';b.onclick=()=>manage('remove',{deviceId:d.id});group.append(b);}
+  row.append(text,group);$('devices').append(row);
+ }
+ if(devices.some(d=>d.id===prior))select.value=prior;
+}
+function renderCues(cues){
+ const version=JSON.stringify(cues);if(version===cueVersion)return;cueVersion=version;
+ const list=$('cueList');list.replaceChildren();
+ for(const c of cues){const el=document.createElement('p');el.textContent=c.message;if(c.video){const link=document.createElement('a');link.href='https://www.youtube.com/watch?v='+c.video;link.target='_blank';link.rel='noopener noreferrer';link.textContent=' Open cue track';el.append(link);}list.append(el);}
+}
+async function manage(kind,args){
+ if(!remote||!admin)return false;
+ try{const out=await api(kind,{...remote,...args});roomAccess(out);$('adminStatus').textContent=kind==='cue'?'Cue sent.':kind==='grant'?'Playback control updated.':'Phone removed.';return true;}
+ catch(e){$('adminStatus').textContent=e.message;return false;}
+}
+$('cueForm').onsubmit=async e=>{e.preventDefault();const raw=$('cueUrl').value.trim(),video=raw?extract(raw):'';
+ if(raw&&!video){$('adminStatus').textContent='Use a valid YouTube video link.';return;}
+ if(await manage('cue',{deviceId:$('cueTo').value,message:$('cueNote').value,video})){$('cueNote').value='';$('cueUrl').value='';}
+};
+
+const pendingHostErrors=new Set([404,403]);
+function resetHost(){host=null;locked=false;inviteUntil=0;remoteCount=0;ack=0;saveSession();updateControls();}
+
 async function pollHost(active){if(host!==active)return;
 try{const out=await api('host-poll',{...active,state:localState(),ack});if(host!==active)return;
-if(out.paired)hostNote='Phone paired. End pairing to remove access.';for(const a of out.commands){if(a.seq>ack){try{perform(a)}catch{}ack=a.seq;}}
-$('hostNote').textContent=hostNote;
-}catch(e){if(host===active)$('hostNote').textContent=e.status===404?'Pairing expired. End pairing and start a new code.':'Remote connection interrupted. Laptop playback is unchanged.';}
+roomAccess(out);for(const a of out.commands){if(a.seq>ack){try{perform(a)}catch{}ack=a.seq;}}
+if(Date.now()-lastNotice>3000)$('hostNote').textContent=inviteNotice(active.code)||hostNote;
+saveSession();
+}catch(e){if(host===active){if(pendingHostErrors.has(e.status)){resetHost();$('hostNote').textContent='Session ended. Start a new pairing.';}else $('hostNote').textContent='Remote connection interrupted. Laptop playback is unchanged.';}}
 if(host===active)setTimeout(()=>pollHost(active),500);}
 function selectView(next){mode=next;const joined=next==='remote';
 for(const side of sides){$('frame'+side).hidden=joined;$('remoteDeck'+side).hidden=!joined;}
-$('create').hidden=joined;$('disconnect').hidden=!joined;$('remoteMode').hidden=joined;
+updateControls();
 $('playHelp').textContent=joined?'Phone controls only. The laptop plays through the amp.':'Press Play in both visible players. Use the fader to blend their volumes.';
 if(!joined){$('fade').value=fade;for(const side of sides){$('title'+side).textContent=deckTitle(decks[side].video);$('status'+side).textContent=decks[side].status;}save();}}
 $('remoteMode').onclick=()=>{if(host||sides.some(side=>decks[side].video)){$('hostNote').textContent='Leave the laptop console open. Join from your phone.';return;}$('pair').hidden=false;$('code').focus();};
 $('cancelPair').onclick=()=>{$('pair').hidden=true;$('pairNote').textContent='';};
-$('fade').oninput=e=>{if(mode==='host')return useFade(e.target.value);lastTouch=Date.now();pendingFade=Number(e.target.value);if(!fadeTimer)fadeTimer=setTimeout(flushFade,70);};
+$('fade').oninput=e=>{if(mode==='host'){if(!locked)useFade(e.target.value);return;}if(!canPlay)return;lastTouch=Date.now();pendingFade=Number(e.target.value);if(!fadeTimer)fadeTimer=setTimeout(flushFade,70);};
 $('fade').onchange=()=>{if(mode==='remote')flushFade();};
-$('add').onsubmit=async e=>{e.preventDefault();const {ids,invalid}=idsFrom($('urls').value);if(!ids.length){$('note').textContent='Paste a valid YouTube video link.';return;}
+$('add').onsubmit=async e=>{e.preventDefault();if(mode==='host'&&locked)return;const {ids,invalid}=idsFrom($('urls').value);if(!ids.length){$('note').textContent='Paste a valid YouTube video link.';return;}
 if(mode==='remote'){if(await sendCommand({kind:'add',ids})){$('urls').value='';$('note').textContent=ids.length+' link(s) sent to laptop'+(invalid?' (some links skipped).':'.');}return;}
 const n=addIds(ids);$('note').textContent=n+' added. '+(invalid?invalid+' invalid or unsupported. ':'')+'Up to 20 links per paste; crate holds 50.';if(n)$('urls').value='';};
-$('create').onclick=async()=>{if(host)return;$('create').disabled=true;
-try{host=await api('host',{});ack=0;hostNote='Phone: open this site, tap Join laptop session, and enter '+host.code;$('hostNote').textContent=hostNote;$('close').hidden=false;pollHost(host);}
-catch(e){$('hostNote').textContent=e.message;$('create').disabled=false;}};
-$('close').onclick=async()=>{const old=host;host=null;$('close').hidden=true;$('create').disabled=false;$('hostNote').textContent='Pairing ended. Laptop playback is unchanged.';if(old)try{await api('close',old)}catch{}};
+$('startSession').onsubmit=async e=>{e.preventDefault();if(host)return;$('create').disabled=true;
+try{const out=await api('host',{pin:$('newPin').value});host={code:out.code,token:out.token};$('newPin').value='';ack=0;hostNote='The first paired phone manages invitations.';roomAccess(out);$('hostNote').textContent=inviteNotice(host.code);saveSession();pollHost(host);}
+catch(e){$('hostNote').textContent=e.message;}finally{$('create').disabled=false;}};
+$('close').onclick=async()=>{if(!host||locked)return;try{await api('close',host);resetHost();$('hostNote').textContent='Pairing ended. Laptop playback is unchanged.';}catch(e){$('hostNote').textContent=e.message;}};
+async function lockAction(active,kind,pin){
+  if(!active)return;
+  try{const out=await api(kind,{...active,pin});roomAccess(out);saveSession();lastNotice=Date.now();$('hostNote').textContent=kind==='invite'?inviteNotice(active.code):'Laptop mixer unlocked.';}
+  catch(e){lastNotice=Date.now();$('hostNote').textContent=e.message;}
+}
+$('recovery').onsubmit=e=>{e.preventDefault();const kind=e.submitter.value,pin=$('pin').value;$('pin').value='';lockAction(host??remote,kind,pin);};
 let crateVersion='',lastTouch=0,remoteOnline=false;
 function renderRemote(s){if(!s)return;
 for(const side of sides){$('title'+side).textContent=deckTitle(s[side].video,s.crate);$('status'+side).textContent=s[side].status;}
 if(Date.now()-lastTouch>650)$('fade').value=s.fade;
 const version=JSON.stringify(s.crate);if(version!==crateVersion){crateVersion=version;renderCrate($('tracks'),s.crate,true);$('count').textContent=s.crate.length+' queued';}}
-async function pollRemote(active){if(remote!==active)return;try{const out=await api('state',active);if(remote!==active)return;remoteOnline=out.online;renderRemote(out.state);if(!remoteOnline)$('hostNote').textContent='Laptop disconnected. Controls unavailable.';else if(Date.now()-lastNotice>3000)$('hostNote').textContent='Connected. Sound stays on the laptop.';}
-catch(e){if(remote===active){remoteOnline=false;$('hostNote').textContent=e.status===404?'Room ended. Disconnect and pair again.':'Connection interrupted.';}}
+async function pollRemote(active){if(remote!==active)return;try{const out=await api('state',active);if(remote!==active)return;remoteOnline=out.online;roomAccess(out);renderRemote(out.state);if(!remoteOnline)$('hostNote').textContent='Laptop disconnected. Controls unavailable.';else if(Date.now()-lastNotice>3000)$('hostNote').textContent=inviteNotice(active.code)||'Connected. Sound stays on the laptop.';}
+catch(e){if(remote===active){remoteOnline=false;$('hostNote').textContent=[403,404].includes(e.status)?'Room ended or access revoked. Disconnect and pair again.':'Connection interrupted.';}}
 if(remote===active)setTimeout(()=>pollRemote(active),650);}
 let lastNotice=0;
 async function sendCommand(action){const active=remote;if(!active||!remoteOnline)return false;try{await api('command',{...active,action});return true;}catch(e){if(remote===active){lastNotice=Date.now();$('hostNote').textContent=e.message;}return false;}}
 $('pair').onsubmit=async e=>{e.preventDefault();const code=$('code').value.trim().toUpperCase(),button=e.submitter;button.disabled=true;
-try{const out=await api('pair',{code});remote={code,token:out.token};remoteOnline=true;crateVersion='';selectView('remote');$('pair').hidden=true;$('hostNote').textContent='Connected. Sound stays on the laptop.';renderRemote(out.state);pollRemote(remote);}
+try{const out=await api('pair',{code,name:$('phoneName').value});remote={code:code.split('-')[0],token:out.token};remoteOnline=true;crateVersion='';selectView('remote');roomAccess(out);saveSession();$('pair').hidden=true;$('hostNote').textContent='Connected. Sound stays on the laptop.';renderRemote(out.state);pollRemote(remote);}
 catch(e){$('pairNote').textContent=e.message;}finally{button.disabled=false;}};
-$('disconnect').onclick=()=>{remote=null;remoteOnline=false;selectView('host');$('pair').hidden=true;$('hostNote').textContent='Disconnected. Laptop playback is unchanged.';};
+$('disconnect').onclick=async()=>{if(!remote)return;try{await api('leave',remote);}catch(e){if(![403,404].includes(e.status)){$('hostNote').textContent='Could not release this phone. Try again.';return;}}
+remote=null;remoteOnline=false;locked=false;remoteCount=0;inviteUntil=0;admin=false;canPlay=false;invite='';rosterVersion='';cueVersion='';$('devices').replaceChildren();$('cueList').replaceChildren();saveSession();selectView('host');$('pair').hidden=true;$('hostNote').textContent='Disconnected. Laptop playback is unchanged.';};
 for(const button of document.querySelectorAll('[data-play], [data-pause]'))button.onclick=()=>sendCommand({kind:button.dataset.play?'play':'pause',deck:button.dataset.play||button.dataset.pause});
 let fadeTimer=null,sendFadeBusy=false,pendingFade=null;
 async function flushFade(){clearTimeout(fadeTimer);fadeTimer=null;if(sendFadeBusy||pendingFade===null)return;
 const value=pendingFade;pendingFade=null;sendFadeBusy=true;await sendCommand({kind:'fade',value});sendFadeBusy=false;if(pendingFade!==null)flushFade();}
 save();
-selectView('host');
-if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;
+let restored;
+try{restored=JSON.parse(sessionStorage.getItem(SESSION)||'null');}catch{}
+if(restored?.host){
+ host=restored.host;locked=true;ack=Number(restored.ack)||0;
+ if(Number.isFinite(restored.fade))useFade(restored.fade);
+ if(Array.isArray(restored.decks))sides.forEach((side,i)=>{if(videoPattern.test(restored.decks[i]??''))load(side,restored.decks[i]);});
+ selectView('host');pollHost(host);
+}else if(restored?.remote){
+ remote=restored.remote;locked=!!restored.locked;selectView('remote');pollRemote(remote);
+}else{
+ selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;
+}
