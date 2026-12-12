@@ -25,6 +25,7 @@ export async function venueEdge(request,env,path,d,send,json,error){
   }
   if(type==='broadcast'){data.state=d.state;data.ack=d.ack;}
   if(type==='command')data.action=d.action;
+  if(type==='laptop-lock')data.locked=d.locked;
   if(type==='suggest')data.ids=d.ids;
   if(type==='moderate'){data.id=d.id;data.accept=d.accept===true;}
   const r=await send(env,'edakkah-venue-v1','venue/'+type,data);
@@ -58,7 +59,7 @@ export class Venue{
     const remoteId=TOKEN.test(d.remote??'')?await hash(d.remote):'';
     const remote=stored.remoteEpoch===d.remoteEpoch?stored.remotes.find(x=>x.id===remoteId):null;
     const role=isHost?'laptop':remote?'remote':'guest';
-    const privateFields=role==='guest'?{}:{requests:stored.requests};
+    const privateFields=role==='guest'?{}:{requests:stored.requests,locked:!!stored.locked};
     const state=online?this.state:null;
     const publicDeck=deck=>({...deck,title:state.crate.find(x=>x.id===deck.video)?.name??''});
     if(type==='view')return ok({enabled:true,role,online,state:state&&role==='guest'?{A:publicDeck(state.A),B:publicDeck(state.B),fade:state.fade}:state,...privateFields});
@@ -66,7 +67,7 @@ export class Venue{
       if(isHost)return ok({enabled:true,role:'laptop'});
       if(!d.epoch||stored.hostEpoch===d.epoch)return denied();
       const token=random();stored.host=await hash(token);stored.hostEpoch=d.epoch;
-      stored.remotes=[];this.state=null;this.commands=[];this.seen=0;await save();
+      stored.remotes=[];stored.locked=false;this.state=null;this.commands=[];this.seen=0;await save();
       return ok({enabled:true,role:'laptop',cookie:token});
     }
     if(type==='request-remote'){
@@ -88,8 +89,14 @@ export class Venue{
       if(fresh.length)await save();
       return ok({ok:true,added:fresh.length});
     }
+    if(type==='laptop-lock'){
+      if(!remote)return denied();
+      if(typeof d.locked!=='boolean')return this.error(400,'Invalid lock state.');
+      stored.locked=d.locked;await save();
+      return ok({ok:true,locked:stored.locked});
+    }
     if(type==='moderate'){
-      if(!isHost&&!remote)return denied();
+      if(!remote&&(!isHost||stored.locked))return denied();
       const index=stored.requests.findIndex(x=>x.id===d.id);
       if(index<0)return this.error(404,'Request already handled.');
       if(d.accept&&!online)return this.error(409,'The deck is offline.');
@@ -104,7 +111,7 @@ export class Venue{
       this.state=this.parseState(d.state);this.seen=now;
       const ack=Number.isSafeInteger(d.ack)?Math.max(0,d.ack):0;
       this.seq=Math.max(this.seq,ack);this.commands=this.commands.filter(x=>now-x.at<8000&&x.seq>ack);
-      return ok({role,online:true,commands:this.commands,requests:stored.requests});
+      return ok({role,online:true,commands:this.commands,requests:stored.requests,locked:!!stored.locked});
     }
     if(type==='command'){
       if(!remote||!online)return denied();

@@ -8,7 +8,7 @@ let crate=[];
 try{const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');if(Array.isArray(saved))crate=saved.filter(x=>typeof x?.id==='string'&&videoPattern.test(x.id)&&typeof x.name==='string').slice(0,50)}catch{}
 let host=null,remote=null,ack=0,mode='host',apiStarted=false,apiReady=false,fade=Number($('fade').value);
 let locked=false,inviteUntil=0,remoteCount=0,bootstrapping=true,admin=false,canPlay=false,invite='';
-let venue=false,venueRole='guest',venueOnline=false,venueRequestsVersion='',venueEpoch=0;
+let venue=false,venueRole='guest',venueOnline=false,venueRequestsVersion='',venueEpoch=0,venueLockBusy=false;
 let rosterVersion='',cueVersion='';
 const MAX_REMOTES=4;
 const SESSION='edakkah-active-session-v1';
@@ -210,14 +210,18 @@ if(restored?.host){
 }
 
 function updateVenueControls(){
- const local=venueRole==='laptop',controller=venueRole==='remote',guest=!local&&!controller,play=local||(controller&&venueOnline);
+ const local=venueRole==='laptop',controller=venueRole==='remote',guest=!local&&!controller,localLock=local&&locked,play=(local&&!localLock)||(controller&&venueOnline);
  canPlay=play;
  for(const id of ['pair','startSession','recovery','close','disconnect','remoteMode','adminPanel','myCues'])$(id).hidden=true;
  $('fade').disabled=!play;
- $('urls').disabled=$('addButton').disabled=!local&&!venueOnline;
+ $('urls').disabled=$('addButton').disabled=localLock||(!local&&!venueOnline);
  $('tracks').hidden=guest;
  $('tracks').inert=!play;
  $('venueRequests').hidden=guest;
+ $('requestRows').inert=localLock||(!local&&!venueOnline);
+ $('venueLock').hidden=!controller;
+ $('venueLock').disabled=venueLockBusy;
+ $('venueLock').textContent=locked?'Unlock laptop':'Lock laptop';
  $('count').hidden=guest;
  $('urlLabel').textContent=guest?'Suggest up to five YouTube links':'Paste YouTube links, one per line';
  $('addButton').textContent=guest?'Request songs':'Add to crate';
@@ -244,11 +248,11 @@ function renderVenueRequests(items=[]){
 }
 function showVenue(out){
  const before=venueRole;venueRole=out.role??'guest';venueOnline=!!out.online;
- mode=venueRole==='laptop'?'host':'remote';locked=false;
+ mode=venueRole==='laptop'?'host':'remote';locked=!!out.locked;
  if(before!==venueRole)crateVersion='';
  $('venuePanel').hidden=false;
  $('venueSetup').hidden=!(new URLSearchParams(location.search).has('setup')&&venueRole==='guest');
- $('venueStatus').textContent=venueRole==='laptop'?'Registered laptop · Live':!venueOnline?'Deck offline':venueRole==='remote'?'Remote control · Live':'Live view';
+ $('venueStatus').textContent=venueRole==='laptop'?(locked?'Registered laptop · Locked':'Registered laptop · Live'):!venueOnline?'Deck offline':venueRole==='remote'?'Remote control · Live':'Live view';
  updateSources();
  if(venueRole!=='laptop')renderRemote(out.state?{...out.state,crate:out.state.crate??[]}:{A:{video:'',status:'Deck offline'},B:{video:'',status:'Deck offline'},crate:[],fade:-1});
  if(venueRole!=='guest')renderVenueRequests(out.requests);
@@ -269,6 +273,13 @@ async function venuePoll(epoch){
  }catch(e){$('venueStatus').textContent='Connection interrupted';venueOnline=false;updateVenueControls();}
  if(epoch===venueEpoch)setTimeout(()=>venuePoll(epoch),venueRole==='laptop'?650:venueRole==='remote'?850:5000);
 }
+$('venueLock').onclick=async()=>{
+ if(venueRole!=='remote'||venueLockBusy)return;
+ const shouldLock=!locked,epoch=++venueEpoch;venueLockBusy=true;updateVenueControls();
+ try{const out=await api('venue/laptop-lock',{locked:shouldLock});locked=out.locked;}
+ catch(e){$('note').textContent=e.message;}
+ finally{venueLockBusy=false;updateVenueControls();venuePoll(epoch);}
+};
 $('venueRemote').onclick=()=>{$('venuePasscode').hidden=false;$('venueCode').focus();updateVenueControls();};
 $('venueCancel').onclick=()=>{$('venuePasscode').hidden=true;$('venueCode').value='';updateVenueControls();};
 $('venuePasscode').onsubmit=async e=>{

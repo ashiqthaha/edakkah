@@ -4,6 +4,7 @@
 <main id="host">
 <section id="venuePanel" class="deck pairing" hidden>
 <p id="venueStatus" role="status">Connecting to the live deck…</p>
+<button id="venueLock" type="button" hidden>Lock laptop</button>
 <button id="venueRemote" type="button" hidden>Request remote</button>
 <form id="venuePasscode" hidden><label for="venueCode">Remote passcode</label><input id="venueCode" type="password" autocomplete="off" maxlength="256" required> <button>Continue</button> <button id="venueCancel" type="button">Cancel</button></form>
 <form id="venueSetup" hidden><label for="venueLaptopKey">Laptop setup key</label><input id="venueLaptopKey" type="password" autocomplete="off" maxlength="256" required> <button>Register this browser</button></form>
@@ -36,5 +37,5 @@
 <section id="sourceB" hidden><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script src="deck.js?v=venue1"></script>
+<script src="deck.js?v=venue2"></script>
 </html>
