@@ -97,26 +97,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start
  background:conic-gradient(from 20deg,#ffffff1c,#fff0 18%,#ffffff12 32%,#fff0 50%,#ffffff1c 68%,#fff0 84%,#ffffff1c)}
 .jog .jog-badge{--c:var(--accent);position:relative;z-index:5;display:grid;place-content:center;gap:0;width:27%;min-height:0;aspect-ratio:1;padding:0;text-align:center;border-radius:50%;
  background:radial-gradient(circle at 50% 35%,#1b1e26ee,#06070aee 75%);border:2px solid #000;box-shadow:0 0 0 2px #3a3e49,0 6px 14px #000c,inset 0 0 14px #000;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-.jog .jog-badge:hover:not(:disabled),.jog.picking .jog-badge{box-shadow:0 0 0 2px var(--accent),0 0 22px color-mix(in srgb,var(--accent) 55%,transparent),inset 0 0 14px #000}
+.jog .jog-badge:hover:not(:disabled){box-shadow:0 0 0 2px var(--accent),0 0 22px color-mix(in srgb,var(--accent) 55%,transparent),inset 0 0 14px #000}
 .jog .jog-badge:disabled{opacity:1}
 .jog .jog-badge:disabled small{opacity:.25}
 .jog-art{position:absolute;inset:23%;width:54%;height:54%;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px #0b0c10,0 0 0 4px var(--accent),inset 0 0 20px #000}
 .jog.picking .jog-disc{filter:blur(1.5px) brightness(.55)}
-/* Quick-pick ring */
-.jog-pick{position:absolute;inset:4%;z-index:4;border-radius:50%;background:radial-gradient(circle,#06070af0 0 64%,#06070abb 70%,transparent 71%);animation:pickIn .25s ease-out}
-@keyframes pickIn{from{opacity:0;transform:scale(.8) rotate(-30deg)}}
-.pick-item{position:absolute;left:50%;top:50%;width:23%;aspect-ratio:1;min-height:0;padding:0;border-radius:50%;overflow:hidden;border:2px solid var(--accent);background:#111;
- transform:translate(-50%,-50%) rotate(var(--ang)) translateY(-145%) rotate(calc(-1 * var(--ang)));box-shadow:0 4px 10px #000c;transition:scale .12s,box-shadow .12s}
-.pick-item:hover:not(:disabled),.pick-item:focus-visible{scale:1.14;border-color:#fff;box-shadow:0 0 0 2px var(--accent),0 0 18px var(--accent);z-index:1}
-.pick-item:active:not(:disabled){transform:translate(-50%,-50%) rotate(var(--ang)) translateY(-145%) rotate(calc(-1 * var(--ang)))}
-.pick-item img{display:block;width:100%;height:100%;object-fit:cover}
-.pick-item span{position:absolute;inset:auto 0 0;padding:1px 0 2px;font:800 .55rem var(--mono);color:#fff;background:#000b}
-.pick-more{display:grid;place-content:center;color:var(--accent);background:radial-gradient(circle,#232631,#0b0c10)}
-.pick-more b{font-size:1.2rem;line-height:1}
-.pick-more span{position:static;background:none;color:var(--accent);font-size:.5rem;letter-spacing:.1em}
-.pick-cap{position:absolute;left:50%;bottom:1%;z-index:6;max-width:92%;margin:0;padding:3px 10px;transform:translateX(-50%);border-radius:20px;font:600 .7rem system-ui,sans-serif;color:#fff;
- background:#000e;border:1px solid var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.pick-cap:empty{display:none}
 .jog-badge small{font:700 clamp(.42rem,.65vw,.6rem) var(--mono);letter-spacing:.2em;color:var(--dim)}
 .jog-badge strong{font:900 clamp(1.3rem,3vw,2.6rem)/1 system-ui,sans-serif;color:var(--accent);text-shadow:0 0 14px color-mix(in srgb,var(--accent) 60%,transparent)}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -216,8 +201,6 @@ code{font-size:1.1em;letter-spacing:.1em}
  .lib-cols,#tracks .track{grid-template-columns:20px 60px minmax(0,1fr) auto;gap:8px;padding:7px 8px}
  .thumb{width:60px}
  #tracks .track div{flex-direction:column;gap:4px}
- .pick-item{width:25%}
- .pick-item span{font-size:.45rem;padding:0}
  .decks{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:10px}
  .mix{grid-column:1/-1;grid-row:2}
  .meters{display:none}
@@ -233,3 +216,45 @@ code{font-size:1.1em;letter-spacing:.1em}
 .track.on-a .load-a{background:var(--a);color:#06080b;box-shadow:0 0 12px #22c7ff88}
 .track.on-b .load-b{background:var(--b);color:#06080b;box-shadow:0 0 12px #ff3d9a88}
 .track.on-a,.track.on-b{background:#ffffff0d}
+
+/* Track picker dropdown (opened from the jog centre) */
+.picker{--top:120px;position:absolute;z-index:20;left:50%;top:var(--top);display:flex;flex-direction:column;width:min(calc(100% - 24px),430px);max-height:min(460px,calc(100% - var(--top) - 12px));
+ transform:translateX(-50%);transform-origin:50% 0;border-radius:16px;overflow:hidden;
+ background:linear-gradient(180deg,#191c25,#0c0e13);
+ border:1px solid color-mix(in srgb,var(--accent) 45%,#2c303b);box-shadow:0 30px 60px #000d,inset 0 1px #ffffff12,0 0 50px color-mix(in srgb,var(--accent) 16%,transparent);
+ animation:drop .24s cubic-bezier(.2,.9,.3,1.15)}
+.picker::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+.picker:focus{outline:none}
+@keyframes drop{from{opacity:0;transform:translateX(-50%) translateY(-10px) scale(.96)}}
+.picker-head{display:flex;align-items:center;gap:10px;padding:12px 12px 8px}
+.picker-deck{font:800 .62rem var(--mono);letter-spacing:.16em;color:#06080b;background:var(--accent);padding:4px 7px;border-radius:4px;box-shadow:0 0 12px color-mix(in srgb,var(--accent) 50%,transparent)}
+.picker-title{flex:1;font-weight:700;font-size:.92rem}
+.picker-x{width:30px;min-height:30px;padding:0;border-radius:50%;font-size:.75rem}
+.picker-search{position:relative;padding:0 12px 10px}
+.picker-search::before{content:"⌕";position:absolute;left:24px;top:calc(50% - 5px);transform:translateY(-50%);font-size:1.15rem;line-height:1;color:var(--dim);pointer-events:none}
+#pickerSearch{width:100%;margin:0;padding:.6rem .9rem .6rem 2.2rem;border-radius:999px;font:500 .86rem system-ui,sans-serif;background:#06080bd9;border:1px solid var(--border);box-shadow:inset 0 2px 6px #0008}
+#pickerSearch:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
+#pickerList{flex:1;min-height:0;margin:0;padding:2px 6px 6px;list-style:none;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3f4c transparent}
+.pk-row{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:11px;align-items:center;padding:6px;border-radius:10px;cursor:pointer;transition:background .12s}
+.pk-row[aria-selected=true]{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 24%,transparent),#ffffff05 80%);box-shadow:inset 3px 0 0 var(--accent)}
+.pk-row[aria-disabled=true]{cursor:default;opacity:.45}
+.pk-thumb{display:block;width:68px;aspect-ratio:16/9;border-radius:6px;object-fit:cover;background:linear-gradient(135deg,#1d2029,#0f1116);box-shadow:0 0 0 1px #ffffff14;transition:box-shadow .12s,transform .12s}
+.pk-row[aria-selected=true] .pk-thumb{transform:scale(1.04);box-shadow:0 0 0 2px var(--accent),0 0 16px color-mix(in srgb,var(--accent) 50%,transparent)}
+.pk-meta{display:grid;gap:2px;min-width:0}
+.pk-meta strong{font-size:.85rem;font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-meta small{font:600 .64rem var(--mono);color:var(--dim)}
+.pk-tag{padding:3px 8px;border-radius:20px;font:800 .58rem var(--mono);letter-spacing:.1em;white-space:nowrap}
+.pk-tag.next{color:#04240f;background:var(--go);box-shadow:0 0 10px #2ee66b66}
+.pk-tag.go{color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);opacity:0;transition:opacity .12s}
+.pk-row[aria-selected=true] .pk-tag.go{opacity:1}
+.pk-tag.on-a{color:var(--a);border:1px solid var(--a)}
+.pk-tag.on-b{color:var(--b);border:1px solid var(--b)}
+.pk-empty{padding:24px 12px;text-align:center;font-size:.82rem;color:var(--dim)}
+.picker-foot{display:flex;align-items:center;gap:6px;margin:0;padding:8px 12px;border-top:1px solid #ffffff0d;font:600 .62rem var(--mono);color:var(--dim)}
+.picker-foot kbd{padding:2px 5px;border-radius:4px;font:700 .6rem var(--mono);color:var(--muted);background:#ffffff0d;border:1px solid #ffffff1a}
+@media(pointer:coarse){.picker-foot{display:none}}
+@media(max-width:760px){
+ .picker{position:fixed;left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:72vh;transform:none;border-radius:18px;box-shadow:0 0 0 100vmax #000b,0 -10px 40px #000c;animation:sheet .26s ease-out}
+ @keyframes sheet{from{opacity:0;transform:translateY(40px)}}
+}
+img.broken{content:linear-gradient(135deg,#1d2029,#0f1116)}

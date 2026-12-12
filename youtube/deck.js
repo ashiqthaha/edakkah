@@ -10,7 +10,7 @@ let host=null,remote=null,ack=0,mode='host',apiStarted=false,apiReady=false,fade
 let locked=false,inviteUntil=0,remoteCount=0,bootstrapping=true,admin=false,canPlay=false,invite='';
 let rosterVersion='',cueVersion='';
 const MAX_REMOTES=4;
-const pick={A:{open:false,offset:0,wheel:0},B:{open:false,offset:0,wheel:0}};
+const picker={side:null,rows:[],active:-1};
 let remoteCrate=[];
 const SESSION='edakkah-active-session-v1';
 function saveSession(){try{if(host||remote)sessionStorage.setItem(SESSION,JSON.stringify({host,remote,ack,locked,fade,decks:sides.map(side=>decks[side].video)}));else sessionStorage.removeItem(SESSION);}catch{}}
@@ -37,7 +37,7 @@ $('tracks').inert=localLock;
   const side=b.dataset.play||b.dataset.pause;
   b.disabled=joined?(!canPlay||!remoteOnline||!decks[side].remoteVideo):(localLock||!decks[side].ready||!decks[side].video);
  }
- for(const side of sides){const b=$('pickBtn'+side);b.disabled=!canPick();if(b.disabled)closePick(side);}
+ for(const side of sides){const b=$('pickBtn'+side);b.disabled=!canPick();if(b.disabled&&picker.side===side)closePicker(false);}
  $('adminPanel').hidden=!joined||!admin;
  $('myCues').hidden=!joined||!$('cueList').childElementCount;
 $('startSession').hidden=joined||!!host;
@@ -101,32 +101,41 @@ const num=document.createElement('small');num.className='num';num.textContent=St
 const title=document.createElement('span');title.textContent=row.name;
 const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.setAttribute('aria-label','Load '+row.name+' on deck '+side);button.onclick=()=>sendToDeck(side,row.id);actions.append(button);}
 el.append(num,thumbImg(row.id,'thumb'),title,actions);container.append(el);});markDecks();}
-/* Quick pick: a ring of crate thumbnails around the jog centre */
+/* Track picker: a dropdown opened from the jog centre */
 function canPick(){return mode==='remote'?canPlay&&remoteOnline:!locked;}
 function onDeck(side){return mode==='remote'?decks[side].remoteVideo:decks[side].video;}
-function pickOrder(side){const items=mode==='remote'?remoteCrate:crate,busy=sides.map(onDeck),start=items.findIndex(x=>x.id===onDeck(side))+1;
- return items.map((_,i)=>items[(start+i)%items.length]).filter(x=>!busy.includes(x.id));}
-function renderPick(side){const ring=$('pick'+side),cap=$('pickCap'+side),order=pickOrder(side),items=mode==='remote'?remoteCrate:crate;ring.replaceChildren();cap.textContent='';
- if(!order.length)return closePick(side);
- const more=order.length>8,n=more?7:order.length,off=((pick[side].offset%order.length)+order.length)%order.length,slots=more?8:n;
- for(let i=0;i<n;i++){const row=order[(off+i)%order.length],b=document.createElement('button');b.type='button';b.className='pick-item';b.style.setProperty('--ang',(i*360/slots)+'deg');
-  b.setAttribute('aria-label','Load '+row.name+' on deck '+side);const num=document.createElement('span');num.textContent=items.indexOf(row)+1;b.append(thumbImg(row.id,''),num);
-  b.onclick=()=>{closePick(side);sendToDeck(side,row.id);$('pickBtn'+side).focus();};b.onpointerenter=b.onfocus=()=>cap.textContent=row.name;ring.append(b);}
- if(more){const b=document.createElement('button');b.type='button';b.className='pick-item pick-more';b.style.setProperty('--ang',(7*360/8)+'deg');b.setAttribute('aria-label','Show more tracks');b.innerHTML='<b aria-hidden="true">↻</b><span>MORE</span>';
-  b.onclick=()=>{pick[side].offset+=7;renderPick(side);ring.querySelector('.pick-item')?.focus();};b.onpointerenter=b.onfocus=()=>cap.textContent=(order.length-7)+' more · scroll to spin';ring.append(b);}}
-function openPick(side){if(!canPick())return;
- if(!pickOrder(side).length){const n=(mode==='remote'?remoteCrate:crate).length;$('note').textContent=n?'Every crate track is already on a deck. Add more links.':'Add YouTube links to the crate first.';if(!$('urls').disabled)$('urls').focus();return;}
- for(const s of sides)if(s!==side)closePick(s);
- pick[side].open=true;renderPick(side);$('pick'+side).hidden=false;$('jog'+side).classList.add('picking');
- const btn=$('pickBtn'+side);btn.setAttribute('aria-expanded','true');btn.querySelector('small').textContent='CLOSE';btn.querySelector('strong').textContent='✕';}
-function closePick(side){if(!pick[side].open)return;pick[side].open=false;$('pick'+side).hidden=true;$('pickCap'+side).textContent='';$('jog'+side).classList.remove('picking');
- const btn=$('pickBtn'+side);btn.setAttribute('aria-expanded','false');btn.querySelector('small').textContent='PICK';btn.querySelector('strong').textContent=side;}
-for(const side of sides){
- $('pickBtn'+side).onclick=()=>pick[side].open?closePick(side):openPick(side);
- $('jog'+side).addEventListener('wheel',e=>{const p=pick[side];if(!p.open)return;e.preventDefault();p.wheel+=e.deltaY||e.deltaX;if(Math.abs(p.wheel)<40)return;p.offset+=Math.sign(p.wheel);p.wheel=0;renderPick(side);},{passive:false});
-}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const side of sides)if(pick[side].open){closePick(side);$('pickBtn'+side).focus();}});
-document.addEventListener('pointerdown',e=>{for(const side of sides)if(pick[side].open&&!$('jog'+side).contains(e.target))closePick(side);});
+function pickerRows(side){const items=mode==='remote'?remoteCrate:crate,start=items.findIndex(x=>x.id===onDeck(side))+1,q=$('pickerSearch').value.trim().toLowerCase();
+ return items.map((_,i)=>items[(start+i)%items.length]).map(row=>({row,num:items.indexOf(row)+1,on:sides.find(s=>onDeck(s)===row.id)}))
+  .filter(x=>!q||x.row.name.toLowerCase().includes(q)||x.row.id.toLowerCase().includes(q)).sort((a,b)=>!!a.on-!!b.on);}
+function renderPicker(){const list=$('pickerList'),searching=!!$('pickerSearch').value.trim();list.replaceChildren();picker.rows=pickerRows(picker.side);
+ if(!picker.rows[picker.active]||picker.rows[picker.active].on)picker.active=picker.rows.findIndex(x=>!x.on);
+ picker.rows.forEach((x,i)=>{const li=document.createElement('li');li.id='pk'+i;li.className='pk-row';li.setAttribute('role','option');if(x.on)li.setAttribute('aria-disabled','true');
+  const meta=document.createElement('div');meta.className='pk-meta';const t=document.createElement('strong');t.textContent=x.row.name;const sub=document.createElement('small');sub.textContent='#'+String(x.num).padStart(2,'0');meta.append(t,sub);
+  const tag=document.createElement('span');tag.className='pk-tag';
+  if(x.on){tag.textContent='ON '+x.on;tag.classList.add('on-'+x.on.toLowerCase());}else if(!searching&&i===0){tag.textContent='UP NEXT';tag.classList.add('next');}else{tag.textContent='LOAD ▸';tag.classList.add('go');}
+  li.append(thumbImg(x.row.id,'pk-thumb'),meta,tag);li.onclick=()=>choosePick(i);li.onpointermove=()=>{if(!x.on&&picker.active!==i){picker.active=i;syncActive(false);}};list.append(li);});
+ if(!picker.rows.length){const li=document.createElement('li');li.className='pk-empty';li.textContent='No crate tracks match.';list.append(li);}
+ syncActive(true);}
+function syncActive(scroll){const input=$('pickerSearch');for(const li of $('pickerList').children)if(li.id)li.setAttribute('aria-selected',String(li.id==='pk'+picker.active));
+ if(picker.active<0)return input.removeAttribute('aria-activedescendant');input.setAttribute('aria-activedescendant','pk'+picker.active);if(scroll)$('pk'+picker.active).scrollIntoView({block:'nearest'});}
+function movePick(step){const n=picker.rows.length;let i=picker.active<0?(step>0?-1:0):picker.active;for(let k=0;k<n;k++){i=(i+step+n)%n;if(!picker.rows[i].on){picker.active=i;return syncActive(true);}}}
+function choosePick(i){const x=picker.rows[i],side=picker.side;if(!x||x.on)return;closePicker(true);sendToDeck(side,x.row.id);}
+function openPicker(side){if(!canPick())return;
+ if(!(mode==='remote'?remoteCrate:crate).length){$('note').textContent='Add YouTube links to the crate first.';if(!$('urls').disabled)$('urls').focus();return;}
+ if(picker.side)closePicker(false);
+ const el=$('picker'),jog=$('jog'+side);jog.closest('.deck').append(el);el.style.setProperty('--top',(jog.offsetTop-6)+'px');
+ picker.side=side;picker.active=-1;$('pickerSearch').value='';$('pickerDeck').textContent='DECK '+side;renderPicker();
+ el.hidden=false;jog.classList.add('picking');$('pickBtn'+side).setAttribute('aria-expanded','true');
+ (matchMedia('(pointer:fine)').matches?$('pickerSearch'):el).focus({preventScroll:true});}
+function closePicker(focusBtn){const side=picker.side;if(!side)return;picker.side=null;$('picker').hidden=true;$('jog'+side).classList.remove('picking');
+ const b=$('pickBtn'+side);b.setAttribute('aria-expanded','false');if(focusBtn)b.focus();}
+for(const side of sides)$('pickBtn'+side).onclick=()=>picker.side===side?closePicker(true):openPicker(side);
+$('pickerClose').onclick=()=>closePicker(true);
+$('pickerSearch').oninput=()=>{picker.active=-1;renderPicker();};
+$('picker').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();movePick(e.key==='ArrowDown'?1:-1);}
+ else if(e.key==='Enter'&&(e.target.id==='pickerSearch'||e.target.id==='picker')){e.preventDefault();choosePick(picker.active);}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&picker.side)closePicker(true);});
+document.addEventListener('pointerdown',e=>{if(picker.side&&!$('picker').contains(e.target)&&!$('pickBtn'+picker.side).contains(e.target))closePicker(false);});
 function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status},B:{video:decks.B.video,status:decks.B.status}};}
 async function api(path,body){const res=await fetch(base+'api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4500),cache:'no-store'});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error??'Request failed'),{status:res.status});return data;}
 let hostNote='';
