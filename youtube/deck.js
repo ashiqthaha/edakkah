@@ -64,7 +64,8 @@ function updateSources(){
  $('sources').hidden=mode!=='host'||!sides.some(side=>decks[side].video);
 }
 function deckTitle(id,items=crate){return items.find(x=>x.id===id)?.name||(id?'YouTube '+id:'No track loaded');}
-function useFade(value){fade=Math.max(-1,Math.min(1,Number(value)));$('fade').value=fade;
+function paintFade(value){const v=(Number(value)+1)*Math.PI/4,mix=document.querySelector('.mix');mix.style.setProperty('--ga',Math.cos(v).toFixed(3));mix.style.setProperty('--gb',Math.sin(v).toFixed(3));}
+function useFade(value){fade=Math.max(-1,Math.min(1,Number(value)));$('fade').value=fade;paintFade(fade);
 const volumes={A:Math.round(100*Math.cos((fade+1)*Math.PI/4)),B:Math.round(100*Math.sin((fade+1)*Math.PI/4))};
 for(const side of sides)if(decks[side].ready)decks[side].player.setVolume(volumes[side]);}
 function launchYT(){if(apiStarted)return;apiStarted=true;
@@ -87,7 +88,7 @@ if(a.kind==='play')d.player.playVideo();
 if(a.kind==='pause')d.player.pauseVideo();}
 function renderCrate(container,items,isRemote){container.replaceChildren();
 for(const row of items){const el=document.createElement('div');el.className='track';const title=document.createElement('span');title.textContent=row.name;
-const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.disabled=isRemote&&!canPlay;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):!locked&&load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}}
+const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):!locked&&load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}}
 function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status},B:{video:decks.B.video,status:decks.B.status}};}
 async function api(path,body){const res=await fetch(base+'api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4500),cache:'no-store'});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error??'Request failed'),{status:res.status});return data;}
 let hostNote='';
@@ -105,8 +106,8 @@ function renderDevices(devices){
   const row=document.createElement('div');row.className='track';
   const text=document.createElement('span');text.textContent=d.name+(d.admin?' · Admin':'')+(d.canPlay?' · On deck':' · Queue only');
   const group=document.createElement('div');
-  if(!d.canPlay){const b=document.createElement('button');b.textContent=d.admin?'Take playback':'Give playback';b.onclick=()=>manage('grant',{deviceId:d.id});group.append(b);}
-  if(!d.admin){const b=document.createElement('button');b.textContent='Remove';b.onclick=()=>manage('remove',{deviceId:d.id});group.append(b);}
+  if(!d.canPlay){const b=document.createElement('button');b.textContent=d.admin?'Take playback':'Give playback';b.className='btn-go';b.onclick=()=>manage('grant',{deviceId:d.id});group.append(b);}
+  if(!d.admin){const b=document.createElement('button');b.textContent='Remove';b.className='btn-danger';b.onclick=()=>manage('remove',{deviceId:d.id});group.append(b);}
   row.append(text,group);$('devices').append(row);
  }
  if(devices.some(d=>d.id===prior))select.value=prior;
@@ -143,7 +144,7 @@ $('playHelp').textContent=joined?'Phone controls only. The laptop plays through 
 if(!joined){$('fade').value=fade;for(const side of sides){$('title'+side).textContent=deckTitle(decks[side].video);showDeckStatus(side,decks[side].status,decks[side].video);}save();}}
 $('remoteMode').onclick=()=>{if(host||sides.some(side=>decks[side].video)){$('hostNote').textContent='Leave the laptop console open. Join from your phone.';return;}$('pair').hidden=false;$('code').focus();};
 $('cancelPair').onclick=()=>{$('pair').hidden=true;$('pairNote').textContent='';};
-$('fade').oninput=e=>{if(mode==='host'){if(!locked)useFade(e.target.value);return;}if(!canPlay)return;lastTouch=Date.now();pendingFade=Number(e.target.value);if(!fadeTimer)fadeTimer=setTimeout(flushFade,70);};
+$('fade').oninput=e=>{if(mode==='host'){if(!locked)useFade(e.target.value);return;}if(!canPlay)return;paintFade(e.target.value);lastTouch=Date.now();pendingFade=Number(e.target.value);if(!fadeTimer)fadeTimer=setTimeout(flushFade,70);};
 $('fade').onchange=()=>{if(mode==='remote')flushFade();};
 $('add').onsubmit=async e=>{e.preventDefault();if(mode==='host'&&locked)return;const {ids,invalid}=idsFrom($('urls').value);if(!ids.length){$('note').textContent='Paste a valid YouTube video link.';return;}
 if(mode==='remote'){if(await sendCommand({kind:'add',ids})){$('urls').value='';$('note').textContent=ids.length+' link(s) sent to laptop'+(invalid?' (some links skipped).':'.');}return;}
@@ -161,7 +162,7 @@ $('recovery').onsubmit=e=>{e.preventDefault();const kind=e.submitter.value,pin=$
 let crateVersion='',lastTouch=0,remoteOnline=false;
 function renderRemote(s){if(!s)return;
 for(const side of sides){$('title'+side).textContent=deckTitle(s[side].video,s.crate);decks[side].remoteVideo=s[side].video;showDeckStatus(side,s[side].status,s[side].video);}
-updateControls();if(Date.now()-lastTouch>650)$('fade').value=s.fade;
+updateControls();if(Date.now()-lastTouch>650){$('fade').value=s.fade;paintFade(s.fade);}
 const version=JSON.stringify(s.crate);if(version!==crateVersion){crateVersion=version;renderCrate($('tracks'),s.crate,true);$('count').textContent=s.crate.length+' queued';}}
 async function pollRemote(active){if(remote!==active)return;try{const out=await api('state',active);if(remote!==active)return;remoteOnline=out.online;roomAccess(out);renderRemote(out.state);if(!remoteOnline)$('hostNote').textContent='Laptop disconnected. Controls unavailable.';else if(Date.now()-lastNotice>3000)$('hostNote').textContent=inviteNotice(active.code)||'Connected. Sound stays on the laptop.';}
 catch(e){if(remote===active){remoteOnline=false;updateControls();$('hostNote').textContent=[403,404].includes(e.status)?'Room ended or access revoked. Disconnect and pair again.':'Connection interrupted.';}}
