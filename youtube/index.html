@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=venue5">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=venue6">
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><div class="head-actions"><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
 <section id="venuePanel" class="deck pairing" hidden>
@@ -32,7 +32,15 @@
 <aside class="library" aria-label="Crate">
 <div class="lib-side"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
 <form id="add"><label for="urls" id="urlLabel">Paste YouTube links, one per line</label><textarea id="urls" rows="4" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button id="addButton" class="btn-primary">Add to crate</button></form><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section></div>
-<div id="libMain" class="lib-main"><div class="lib-cols" aria-hidden="true"><span>#</span><span></span><span>Track</span><span>Send to deck</span></div><div id="tracks"></div><section id="venueRequests" hidden><h3>Song requests</h3><div id="requestRows"></div></section></div>
+<div id="libMain" class="lib-main">
+<div id="crateTabs" class="crate-tabs" role="tablist" aria-label="Crate queues" hidden>
+<button type="button" id="mainTab" role="tab" aria-selected="true" aria-controls="crateMain">Main queue</button>
+<button type="button" id="requestedTab" role="tab" aria-selected="false" aria-controls="venueRequests" tabindex="-1">Requested <span id="requestCount">0</span></button>
+</div>
+<div id="crateMain" role="tabpanel" aria-labelledby="mainTab"><div class="lib-cols" aria-hidden="true"><span>#</span><span></span><span>Track</span><span>Send to deck</span></div><div id="tracks"></div></div>
+<section id="venueRequests" role="tabpanel" aria-labelledby="requestedTab" hidden><p id="requestHelp">Requests don’t play until you add them to the main queue.</p><div id="requestRows"></div></section>
+<output id="requestStatus" role="status" hidden></output>
+</div>
 </aside>
 <div id="picker" class="picker" role="dialog" aria-label="Track picker" tabindex="-1" hidden>
  <div class="picker-head"><span class="picker-deck" id="pickerDeck">DECK A</span><span class="picker-title">Load a track</span><button type="button" id="pickerClose" class="picker-x" aria-label="Close track picker">✕</button></div>
@@ -46,5 +54,5 @@
 <section id="sourceB" class="standby" inert><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script type="module" src="deck.js?v=venue5"></script>
+<script type="module" src="deck.js?v=venue6"></script>
 </html>

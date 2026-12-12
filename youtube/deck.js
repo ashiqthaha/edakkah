@@ -9,6 +9,8 @@ let crate=[];
 try{const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');if(Array.isArray(saved))crate=saved.filter(x=>typeof x?.id==='string'&&videoPattern.test(x.id)&&typeof x.name==='string').slice(0,50)}catch{}
 let host=null,remote=null,ack=0,mode='host',apiStarted=false,apiReady=false,fade=Number($('fade').value);
 let locked=false,inviteUntil=0,remoteCount=0,bootstrapping=true,admin=false,canPlay=false,invite='';
+let crateTab='main';
+const requestTitles=new Map();
 let venue=false,venueRole='guest',venueOnline=false,venueRequestsVersion='',venueEpoch=0,venueLockBusy=false;
 let rosterVersion='',cueVersion='';
 const MAX_REMOTES=4;
@@ -296,7 +298,7 @@ function updateVenueControls(){
  $('urls').disabled=$('addButton').disabled=localLock||(!local&&!venueOnline);
  $('libMain').hidden=guest;
  $('tracks').inert=!play;
- $('venueRequests').hidden=guest;
+ setCrateTab(crateTab);
  $('requestRows').inert=localLock||(!local&&!venueOnline);
  $('venueLock').hidden=!controller;
  $('venueLock').disabled=venueLockBusy;
@@ -312,19 +314,64 @@ function updateVenueControls(){
  for(const side of sides){const b=$('pickBtn'+side);b.disabled=!canPick();if(b.disabled&&picker.side===side)closePicker(false);}
  $('playHelp').textContent=local?'Load tracks and blend with the crossfader.':controller?'Audio plays on the registered laptop.':'Live deck view. Audio stays at the venue.';
 }
+function setCrateTab(next,focus=false){
+ crateTab=next;
+ const privileged=venue&&venueRole!=='guest',requested=privileged&&next==='requested';
+ $('crateTabs').hidden=!privileged;
+ $('crateMain').hidden=requested;
+ $('venueRequests').hidden=!requested;
+ for(const [id,on] of [['mainTab',!requested],['requestedTab',requested]]) {
+  const button=$(id);button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;
+  if(on&&focus)button.focus();
+ }
+}
+$('mainTab').onclick=()=>setCrateTab('main');
+$('requestedTab').onclick=()=>setCrateTab('requested');
+$('crateTabs').onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+ e.preventDefault();
+ setCrateTab(e.key==='Home'?'main':e.key==='End'?'requested':crateTab==='main'?'requested':'main',true);
+};
+async function labelRequests(rows){
+ const ids=[...rows.querySelectorAll('[data-request-video]')].map(a=>a.dataset.requestVideo);
+ const unknown=ids.filter(id=>!requestTitles.has(id));
+ for(let i=0;i<unknown.length;i+=20){
+  const batch=unknown.slice(i,i+20);
+  batch.forEach(id=>requestTitles.set(id,''));
+  try{
+   const {titles}=await api('titles',{ids:batch});
+   for(const id of batch)if(typeof titles?.[id]==='string')requestTitles.set(id,titles[id]);
+  }catch{}
+ }
+ for(const link of rows.querySelectorAll('[data-request-video]')){
+  const title=requestTitles.get(link.dataset.requestVideo);
+  if(title)link.textContent=title;
+ }
+ if(requestTitles.size>150)requestTitles.clear();
+}
 function renderVenueRequests(items=[]){
  const v=JSON.stringify(items);if(v===venueRequestsVersion)return;venueRequestsVersion=v;
+ $('requestCount').textContent=items.length;
  const rows=$('requestRows');rows.replaceChildren();
  if(!items.length){rows.textContent='No pending requests.';return;}
  for(const item of items){
-  const row=document.createElement('div');row.className='track';
-  const link=document.createElement('a');link.href='https://www.youtube.com/watch?v='+item.video;link.target='_blank';link.rel='noopener noreferrer';link.textContent='YouTube '+item.video;
+  const row=document.createElement('div');row.className='track request-row';
+  const link=document.createElement('a');link.href='https://www.youtube.com/watch?v='+item.video;link.target='_blank';link.rel='noopener noreferrer';link.dataset.requestVideo=item.video;link.textContent=requestTitles.get(item.video)||'YouTube '+item.video;
   const actions=document.createElement('div');
   for(const accept of [true,false]){
-   const b=document.createElement('button');b.type='button';b.className=accept?'btn-go':'btn-danger';b.textContent=accept?'Add to crate':'Dismiss';b.onclick=async()=>{try{await api('venue/moderate',{id:item.id,accept});}catch(e){$('note').textContent=e.message;}};actions.append(b);
+   const b=document.createElement('button');b.type='button';b.textContent=accept?'Add to main queue':'Dismiss';if(accept)b.className='btn-primary';
+   b.onclick=async()=>{
+    const feedback=$('requestStatus');
+    const buttons=[...actions.querySelectorAll('button')];buttons.forEach(x=>x.disabled=true);
+    try{await api('venue/moderate',{id:item.id,accept});feedback.textContent=accept?'Added to main queue.':'Request dismissed.';}
+    catch(e){feedback.textContent=e.message;buttons.forEach(x=>x.disabled=false);}
+    feedback.hidden=false;
+   };
+   actions.append(b);
   }
-  row.append(link,actions);rows.append(row);
+  row.append(thumbImg(item.video,'thumb'),link,actions);rows.append(row);
  }
+ void labelRequests(rows);
 }
 function showVenue(out){
  const before=venueRole;venueRole=out.role??'guest';venueOnline=!!out.online;

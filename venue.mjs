@@ -102,6 +102,11 @@ export class Venue{
       if(d.accept&&!online)return this.error(409,'The deck is offline.');
       this.commands=this.commands.filter(x=>now-x.at<8000);
       if(d.accept&&this.commands.length>=80)return this.error(429,'Try again in a moment.');
+      if(d.accept){
+        const ids=new Set(this.state.crate.map(x=>x.id));
+        for(const cmd of this.commands){if(cmd.kind==='add')for(const id of cmd.ids)ids.add(id);else if(cmd.kind==='load')ids.add(cmd.video);}
+        if(ids.size>=50&&!ids.has(stored.requests[index].video))return this.error(409,'The main queue is full. Request kept.');
+      }
       const [item]=stored.requests.splice(index,1);await save();
       if(d.accept)this.commands.push({kind:'add',ids:[item.video],at:now,seq:++this.seq});
       return ok({ok:true});

@@ -265,5 +265,16 @@ body:has(#venuePanel:not([hidden])) .session{display:none}
 .jog-art.broken{visibility:hidden}
 #venuePanel{align-items:center}
 #venuePanel #venueStatus{margin:0;font:700 .78rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--go)}
-#venueRequests{border-top:1px solid var(--border);margin:.8rem 0;padding:.45rem 12px 0}
+#venueRequests{margin:0;padding:10px 12px}
 #requestRows a{color:var(--a)}
+
+.crate-tabs{display:flex;gap:5px;padding:7px 10px;border-bottom:1px solid var(--border);background:#0f1116}
+.crate-tabs button{min-height:34px;padding:5px 10px}
+.crate-tabs button[aria-selected=true]{color:var(--a);border-color:var(--a);background:#22c7ff12}
+#requestCount{display:inline-block;min-width:1.4rem;padding:1px 4px;margin-left:3px;text-align:center;border-radius:10px;background:#ffffff14}
+#requestRows .request-row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:9px;align-items:center}
+#requestRows .thumb{width:100%}
+#requestRows a{overflow-wrap:anywhere}
+#requestHelp{margin:0 0 8px;color:var(--muted)}
+#requestStatus{display:block;padding:7px 12px;color:var(--go);font-size:.8rem}
+@media(max-width:600px){#requestRows .request-row{grid-template-columns:62px minmax(0,1fr)}#requestRows .request-row div{grid-column:2;flex-wrap:wrap}}
