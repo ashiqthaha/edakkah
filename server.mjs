@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import worker, {Room} from './worker.mjs';
 
 const root = fileURLToPath(new URL('./youtube/',import.meta.url));
-const assets = new Map([['/','index.html'],['/index.html','index.html'],['/deck.js','deck.js'],['/deck.css','deck.css']]);
+const assets = new Map([['/','index.html'],['/index.html','index.html'],['/deck.js','deck.js'],['/deck.css','deck.css'],['/fonts/geist.woff2','fonts/geist.woff2'],['/fonts/geist-mono.woff2','fonts/geist-mono.woff2']]);
 
 export function makeServer(){
   const rooms=new Map(), limits=new Map();
@@ -14,7 +14,7 @@ export function makeServer(){
       const file=assets.get(new URL(req.url).pathname);
       if(!file||req.method!=='GET')return new Response('Not found',{status:404});
       return new Response(await readFile(root+file),{headers:{
-        'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8',
+        'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/html; charset=utf-8',
         'Cache-Control':'no-cache','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff',
         'X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
       }});

@@ -79,7 +79,7 @@ function updateSources(){
 function warmYT(){if(mode!=='host')return;launchYT();for(const side of sides)mountPlayer(side);}
 function markDecks(){for(const el of $('tracks').children)for(const side of sides)el.classList.toggle('on-'+side.toLowerCase(),el.dataset.id===(mode==='host'?decks[side].video:decks[side].remoteVideo));}
 function deckTitle(id,items=crate){return items.find(x=>x.id===id)?.name||(id?'YouTube '+id:'No track loaded');}
-function paintFade(value){const v=(Number(value)+1)*Math.PI/4,mix=document.querySelector('.mix');mix.style.setProperty('--ga',Math.cos(v).toFixed(3));mix.style.setProperty('--gb',Math.sin(v).toFixed(3));}
+function paintFade(value){const v=(Number(value)+1)*Math.PI/4,mix=document.querySelector('.mix'),ga=Math.cos(v),gb=Math.sin(v);mix.style.setProperty('--ga',ga.toFixed(3));mix.style.setProperty('--gb',gb.toFixed(3));$('gainA').textContent=Math.round(ga*100);$('gainB').textContent=Math.round(gb*100);}
 function useFade(value){fade=Math.max(-1,Math.min(1,Number(value)));$('fade').value=fade;paintFade(fade);
 const volumes={A:Math.round(100*Math.cos((fade+1)*Math.PI/4)),B:Math.round(100*Math.sin((fade+1)*Math.PI/4))};
 for(const side of sides)if(decks[side].ready)decks[side].player.setVolume(volumes[side]);}
@@ -117,9 +117,9 @@ function sendToDeck(side,id){if(mode==='remote'){if(canPlay)sendCommand({kind:'l
 function renderCrate(container,items,isRemote){container.replaceChildren();
 items.forEach((row,i)=>{const el=document.createElement('div');el.className='track';el.dataset.id=row.id;
 const num=document.createElement('small');num.className='num';num.textContent=String(i+1).padStart(2,'0');
-const title=document.createElement('span');title.textContent=row.name;
-const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.setAttribute('aria-label','Load '+row.name+' on deck '+side);button.onclick=()=>sendToDeck(side,row.id);actions.append(button);}
-el.append(num,thumbImg(row.id,'thumb'),title,actions);container.append(el);});markDecks();}
+const meta=document.createElement('div');meta.className='t-meta';const title=document.createElement('span');title.className='t-title';title.textContent=row.name;const sub=document.createElement('small');sub.className='t-sub';sub.textContent='youtu.be/'+row.id;meta.append(title,sub);
+const actions=document.createElement('div');actions.className='t-actions';for(const side of sides){const button=document.createElement('button');button.textContent=side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.setAttribute('aria-label','Load '+row.name+' on deck '+side);button.onclick=()=>sendToDeck(side,row.id);actions.append(button);}
+el.append(num,thumbImg(row.id,'thumb'),meta,actions);container.append(el);});markDecks();}
 /* Track picker: a dropdown opened from the jog centre */
 function canPick(){return mode==='remote'?canPlay&&remoteOnline:!locked;}
 function onDeck(side){return mode==='remote'?decks[side].remoteVideo:decks[side].video;}
