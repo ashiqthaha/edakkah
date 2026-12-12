@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const sides=['A','B'];
 const decks=Object.fromEntries(sides.map(side=>[side,{player:null,ready:false,video:'',status:'Select a track from the crate.'}]));
 const videoPattern=/^[A-Za-z0-9_-]{11}$/;
-const storeKey='edakkah-youtube-crate';
+const storeKey='edakkah-lan-film-crate-v1';
 let crate=[];
 try{const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');if(Array.isArray(saved))crate=saved.filter(x=>typeof x?.id==='string'&&videoPattern.test(x.id)&&typeof x.name==='string').slice(0,150)}catch{}
 const savedById=new Map(crate.map(row=>[row.id,row]));
@@ -21,7 +21,7 @@ let guestTicket='',guestBusy=false,guestSent=false,dedicationVersion='',extrasVe
 const MAX_REMOTES=4;
 const picker={side:null,rows:[],active:-1};
 let remoteCrate=[];
-const SESSION='edakkah-active-session-v1';
+const SESSION='edakkah-active-film-session-v1';
 function saveSession(){try{if(host||remote)sessionStorage.setItem(SESSION,JSON.stringify({host,remote,ack,locked,fade,decks:sides.map(side=>decks[side].video)}));else sessionStorage.removeItem(SESSION);}catch{}}
 function roomAccess(data){
  if(typeof data.locked==='boolean')locked=data.locked;
