@@ -1,3 +1,4 @@
+import {Venue,venueEdge,venueConfigured} from './venue.mjs';
 const TTL=12*60*60*1000, INVITE_MS=120000, MAX_REMOTES=4;
 const PIN=/^[0-9]{4}$/;
 const VIDEO=/^[A-Za-z0-9_-]{11}$/;
@@ -22,7 +23,7 @@ const fail=(status,message)=>Object.assign(new Error(message),{status});
 function action(x){if(!x||typeof x!=='object')throw fail(400,'Invalid control');if(x.kind==='fade'&&Number.isFinite(x.value)&&Math.abs(x.value)<=1)return {kind:x.kind,value:x.value};if(x.kind==='add'&&Array.isArray(x.ids)&&x.ids.length>=1&&x.ids.length<=20&&x.ids.every(v=>typeof v==='string'&&VIDEO.test(v)))return {kind:'add',ids:[...new Set(x.ids)]};if(['A','B'].includes(x.deck)){if(['play','pause'].includes(x.kind))return {kind:x.kind,deck:x.deck};if(x.kind==='load'&&typeof x.video==='string'&&VIDEO.test(x.video))return {kind:x.kind,deck:x.deck,video:x.video};}throw fail(400,'Invalid control');}
 function snapshot(s){if(!s||!Array.isArray(s.crate)||s.crate.length>50)throw fail(400,'Invalid player state');const deck=d=>({video:typeof d?.video==='string'&&VIDEO.test(d.video)?d.video:'',status:typeof d?.status==='string'?d.status.slice(0,120):''});return {A:deck(s.A),B:deck(s.B),fade:Number.isFinite(s.fade)?Math.max(-1,Math.min(1,s.fade)):0,crate:s.crate.filter(x=>typeof x?.id==='string'&&VIDEO.test(x.id)).map(x=>({id:x.id,name:String(x.name??'').slice(0,120)}))};}
 export class Room {
-  constructor(state){this.state=state;this.data=null;this.ready=state.blockConcurrencyWhile(async()=>{this.data=(await state.storage.get('auth'))??null;});this.last=0;this.snapshot=null;this.queue=[];this.seq=0;}
+  constructor(state){this.state=state;this.venue=new Venue(state.storage,action,snapshot,json,error);this.data=null;this.ready=state.blockConcurrencyWhile(async()=>{this.data=(await state.storage.get('auth'))??null;});this.last=0;this.snapshot=null;this.queue=[];this.seq=0;}
   async alarm(){this.data=null;this.snapshot=null;this.queue=[];await this.state.storage.deleteAll();}
   access(phone){
     const d=this.data,admin=!!phone&&phone.id===d.admin,first= !d.admin;
@@ -36,6 +37,7 @@ export class Room {
   async fetch(request){
     await this.ready;
     const path=new URL(request.url).pathname,d=await request.json();
+    if(path.startsWith('/venue/'))return this.venue.fetch(path.slice(7),d);
     if(path==='/create'){
       if(this.data)return error(409,'Room code already exists.');
       if(typeof d.pin!=='string'||!PIN.test(d.pin))return error(400,'Enter a four-digit recovery PIN.');
@@ -130,8 +132,10 @@ export default {
       const site=request.headers.get('Sec-Fetch-Site'),origin=request.headers.get('Origin');
       if(site==='cross-site'||site==='same-site'||(origin&&origin!==url.origin))return error(403,'Open Edakkah on the same site.');
       const path=url.pathname.slice(5);
-      if(path!=='host'&&!actions.has(path))return error(404,'Not found');
+      if(!path.startsWith('venue/')&&path!=='host'&&!actions.has(path))return error(404,'Not found');
       const parsed=await readBody(request);if(parsed.error)return parsed.error;const d=parsed.data;
+      if(path.startsWith('venue/'))return await venueEdge(request,env,path,d,send,json,error);
+      if(venueConfigured(env))return error(404,'Not found');
       if(path==='host'||path==='pair'){
         const ip=request.headers.get('CF-Connecting-IP')??'local';
         if(!(await env.PAIR_LIMIT.limit({key:path+':'+ip})).success)return error(429,'Too many attempts. Try again in a minute.');

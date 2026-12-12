@@ -2,6 +2,12 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=deck2">
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><div class="head-actions"><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
+<section id="venuePanel" class="deck pairing" hidden>
+<p id="venueStatus" role="status">Connecting to the live deck…</p>
+<button id="venueRemote" type="button" hidden>Request remote</button>
+<form id="venuePasscode" hidden><label for="venueCode">Remote passcode</label><input id="venueCode" type="password" autocomplete="off" maxlength="256" required> <button>Continue</button> <button id="venueCancel" type="button">Cancel</button></form>
+<form id="venueSetup" hidden><label for="venueLaptopKey">Laptop setup key</label><input id="venueLaptopKey" type="password" autocomplete="off" maxlength="256" required> <button>Register this browser</button></form>
+</section>
 <form id="pair" class="deck pairing" hidden><label for="code">Pairing code</label> <input type="text" id="code" maxlength="19" autocomplete="off" autocapitalize="characters" pattern="[A-Fa-f0-9]{10}(-[A-Fa-f0-9]{8})?" required> <label for="phoneName">Phone name (optional)</label> <input type="text" id="phoneName" maxlength="28" autocomplete="off"> <button class="btn-primary">Connect</button> <button id="cancelPair" type="button">Cancel</button><p id="pairNote" role="status"></p></form>
 <section class="decks" aria-label="YouTube decks">
 <section class="deck a">
@@ -23,12 +29,12 @@
 </section>
 </section>
 <aside class="library"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
-<form id="add"><label for="urls">Paste YouTube links, one per line</label><textarea id="urls" rows="5" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button class="btn-primary">Add to crate</button></form><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><div id="tracks"></div></aside>
+<form id="add"><label for="urls" id="urlLabel">Paste YouTube links, one per line</label><textarea id="urls" rows="5" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button class="btn-primary" id="addButton">Add to crate</button></form><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><div id="tracks"></div><section id="venueRequests" hidden><h3>Song requests</h3><div id="requestRows"></div></section></aside>
 <section id="sources" class="sources" aria-label="YouTube source players" hidden>
 <div class="eyebrow">PLAYBACK SOURCE · YOUTUBE</div><div class="source-grid">
 <section id="sourceA" hidden><h3>Deck A source</h3><div class="yt-frame" id="frameA"><div id="playerA"></div></div></section>
 <section id="sourceB" hidden><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script src="deck.js?v=deck2"></script>
+<script src="deck.js?v=venue1"></script>
 </html>

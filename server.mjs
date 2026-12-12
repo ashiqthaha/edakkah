@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {Readable} from 'node:stream';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile,rename} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import worker, {Room} from './worker.mjs';
 
@@ -9,7 +9,9 @@ const assets = new Map([['/','index.html'],['/index.html','index.html'],['/deck.
 
 export function makeServer(){
   const rooms=new Map(), limits=new Map();
+  const venueState=process.env.EDAKKAH_VENUE_STATE;
   const env={
+    EDAKKAH_LAPTOP_KEY:process.env.EDAKKAH_LAPTOP_KEY,EDAKKAH_REMOTE_CODE:process.env.EDAKKAH_REMOTE_CODE,
     ASSETS:{async fetch(req){
       const file=assets.get(new URL(req.url).pathname);
       if(!file||req.method!=='GET')return new Response('Not found',{status:404});
@@ -26,13 +28,20 @@ export function makeServer(){
     }},
     ROOMS:{idFromName:x=>x,get(code){return {fetch:async(url,init)=>{
       const now=Date.now();for(const [id,c] of rooms)if(c.expiry<=now)rooms.delete(id);
-      let entry=rooms.get(code);const create=new URL(url).pathname==='/create';
+      let entry=rooms.get(code);const create=/^\/(create$|venue\/)/.test(new URL(url).pathname);
       if(!entry){
         if(!create)return Response.json({error:'Room not found. Check the laptop code.'},{status:404});
         if(rooms.size>=100)return Response.json({error:'Too many rooms.'},{status:503});
-        const storage=new Map();entry={expiry:now+12*3600000};
+        const storage=new Map();entry={expiry:code==='edakkah-venue-v1'?Infinity:now+12*3600000};
         entry.room=new Room({blockConcurrencyWhile:fn=>fn(),storage:{
-          get:k=>storage.get(k),put:(k,v)=>storage.set(k,structuredClone(v)),
+          get:async k=>{
+            if(k!=='venue'||!venueState)return storage.get(k);
+            try{return JSON.parse(await readFile(venueState,'utf8'));}catch(e){if(e.code==='ENOENT')return;throw e;}
+          },put:async(k,v)=>{
+            if(k!=='venue'||!venueState){storage.set(k,structuredClone(v));return;}
+            const tmp=venueState+'.'+process.pid+'.tmp';
+            await writeFile(tmp,JSON.stringify(v),{mode:0o600});await rename(tmp,venueState);
+          },
           deleteAll:()=>{storage.clear();rooms.delete(code)},setAlarm:t=>{entry.expiry=t}
         }});
         rooms.set(code,entry);
