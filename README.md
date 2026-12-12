@@ -59,3 +59,7 @@ Set two different server-only secrets: `EDAKKAH_LAPTOP_KEY` (random, at least 16
 - Visitors use the same address. They see deck state and crossfader positions, not a rebroadcast of the audio or video. They can suggest YouTube links without controlling playback or seeing the private crate. On the laptop or authorized remote, open **Requested** in the crate and choose **Add to main queue** or **Dismiss**. The request count is visible without switching tabs.
 - Select **Request remote** and enter the shared remote passcode for controller privileges, up to four concurrent remote sessions. An incorrect code leaves the guest view as it was. Use **Lock laptop** on an authorized remote to disable the laptop’s Edakkah mixer, crate, and request handling without stopping playback. Use **Unlock laptop** to restore them. This is an Edakkah control lock, not an OS lock; native YouTube player controls remain available. Rotate that passcode and restart the service to revoke old remote browser sessions.
 - When testing on uhschool-prod, run `bash ops/stage-venue.sh` from a fresh checkout. It uses loopback port 8788, retains the existing service on 8787 and prints no secrets. The staging process is not a reboot-persistent service. Inspect the existing ingress and confirm HTTPS, service supervision and the private state file before moving the public hostname.
+
+### Appearance
+
+Use **Skin → Studio** for the slate-and-amber workstation look, or **Classic** to return to the default. The choice is saved separately on each browser and never alters a live session or playback.

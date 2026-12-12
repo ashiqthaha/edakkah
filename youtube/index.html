@@ -1,6 +1,7 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=venue6">
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><div class="head-actions"><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=studio1">
+<script src="appearance.js?v=1"></script>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><nav class="studio-nav" aria-label="Studio panels"><a href="#console"><span aria-hidden="true">▦</span> Console</a><a href="#studio-mixer"><span aria-hidden="true">≡</span> Mixer</a><a href="#studio-crate"><span aria-hidden="true">▤</span> Crate</a></nav><div class="head-actions"><label class="skin-control">Skin <select id="deckSkin"><option value="classic">Classic</option><option value="studio">Studio</option></select></label><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
 <section id="venuePanel" class="deck pairing" hidden>
 <p id="venueStatus" role="status">Connecting to the live deck…</p>
@@ -10,14 +11,14 @@
 <form id="venueSetup" hidden><label for="venueLaptopKey">Laptop setup key</label><input id="venueLaptopKey" type="password" autocomplete="off" maxlength="256" required> <button>Register this browser</button></form>
 </section>
 <form id="pair" class="deck pairing" hidden><label for="code">Pairing code</label> <input type="text" id="code" maxlength="19" autocomplete="off" autocapitalize="characters" pattern="[A-Fa-f0-9]{10}(-[A-Fa-f0-9]{8})?" required> <label for="phoneName">Phone name (optional)</label> <input type="text" id="phoneName" maxlength="28" autocomplete="off"> <button class="btn-primary">Connect</button> <button id="cancelPair" type="button">Cancel</button><p id="pairNote" role="status"></p></form>
-<section class="decks" aria-label="YouTube decks">
+<section class="decks" id="console" aria-label="YouTube decks">
 <section class="deck a">
  <div class="screen"><div class="screen-top"><span class="eyebrow">DECK A</span><span class="led" aria-hidden="true"></span></div><h2 id="titleA">Deck A</h2><p id="statusA" role="status">Waiting for YouTube…</p></div>
  <div class="jog" id="jogA"><div class="jog-disc" aria-hidden="true"><img class="jog-art" id="artA" alt="" hidden><i></i></div><button class="jog-badge" id="pickBtnA" type="button" aria-expanded="false" aria-controls="picker" aria-label="Pick a track for deck A"><small>PICK</small><strong>A</strong></button></div>
  <div class="transport"><button class="pause" data-pause="A" aria-label="Pause deck A"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="A" aria-label="Play deck A"><span class="ico">▶</span><span class="lbl">Play</span></button></div>
 </section>
-<section class="mix">
- <div class="eyebrow">MIXER</div>
+<section class="mix" id="studio-mixer">
+ <div class="eyebrow mix-head">MIXER <span class="panel-index">MASTER</span></div>
  <div class="meters" aria-hidden="true"><div class="meter a"><b></b><span>A</span></div><div class="meter b"><b></b><span>B</span></div></div>
  <div class="xfader"><label for="fade">Crossfader</label><input id="fade" type="range" min="-1" max="1" value="-1" step=".01"><div class="ends"><span>A</span><span>B</span></div></div>
  <p id="playHelp">Load a track on each deck, then blend with the crossfader.</p>
@@ -29,10 +30,11 @@
  <div class="transport"><button class="pause" data-pause="B" aria-label="Pause deck B"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="B" aria-label="Play deck B"><span class="ico">▶</span><span class="lbl">Play</span></button></div>
 </section>
 </section>
-<aside class="library" aria-label="Crate">
+<aside class="library" id="studio-crate" aria-label="Crate">
 <div class="lib-side"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
 <form id="add"><label for="urls" id="urlLabel">Paste YouTube links, one per line</label><textarea id="urls" rows="4" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button id="addButton" class="btn-primary">Add to crate</button></form><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section></div>
 <div id="libMain" class="lib-main">
+<div class="crate-heading"><span aria-hidden="true">▤</span> Track browser <span class="panel-index">YOUTUBE</span></div>
 <div id="crateTabs" class="crate-tabs" role="tablist" aria-label="Crate queues" hidden>
 <button type="button" id="mainTab" role="tab" aria-selected="true" aria-controls="crateMain">Main queue</button>
 <button type="button" id="requestedTab" role="tab" aria-selected="false" aria-controls="venueRequests" tabindex="-1">Requested <span id="requestCount">0</span></button>
