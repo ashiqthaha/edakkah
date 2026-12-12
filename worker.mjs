@@ -119,6 +119,27 @@ export class Room {
     return error(404,'Not found');
   }
 }
+/* Track titles via YouTube oEmbed, looked up server-side (the browser can't: no CORS). */
+const titleCache=new Map();
+async function oembedTitle(id){
+  const hit=titleCache.get(id);if(hit&&Date.now()-hit.at<86400000)return hit.title;
+  const url='https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id);
+  try{
+    const res=await fetch(url,{headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(3500),cf:{cacheTtl:86400,cacheEverything:true}});
+    if(!res.ok){await res.body?.cancel();return null;}
+    const data=await res.json();
+    const title=typeof data?.title==='string'?data.title.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,120):'';
+    if(!title)return null;
+    if(titleCache.size>=500)titleCache.delete(titleCache.keys().next().value);
+    titleCache.set(id,{title,at:Date.now()});return title;
+  }catch{return null;}
+}
+async function titles(ids){
+  if(!Array.isArray(ids)||!ids.length||ids.length>20||!ids.every(v=>typeof v==='string'&&VIDEO.test(v)))throw fail(400,'Send up to 20 YouTube video IDs.');
+  const unique=[...new Set(ids)],found=await Promise.all(unique.map(oembedTitle)),out={};
+  unique.forEach((id,i)=>{if(found[i])out[id]=found[i];});
+  return json(200,{titles:out});
+}
 const actions=new Set(['pair','host-poll','close','state','command','unlock','invite','leave','grant','remove','cue']);
 const send=(env,code,path,data)=>env.ROOMS.get(env.ROOMS.idFromName(code)).fetch('https://room.invalid/'+path,{method:'POST',body:JSON.stringify(data)});
 export default {
@@ -130,12 +151,13 @@ export default {
       const site=request.headers.get('Sec-Fetch-Site'),origin=request.headers.get('Origin');
       if(site==='cross-site'||site==='same-site'||(origin&&origin!==url.origin))return error(403,'Open Edakkah on the same site.');
       const path=url.pathname.slice(5);
-      if(path!=='host'&&!actions.has(path))return error(404,'Not found');
+      if(path!=='host'&&path!=='titles'&&!actions.has(path))return error(404,'Not found');
       const parsed=await readBody(request);if(parsed.error)return parsed.error;const d=parsed.data;
-      if(path==='host'||path==='pair'){
+      if(path==='host'||path==='pair'||path==='titles'){
         const ip=request.headers.get('CF-Connecting-IP')??'local';
         if(!(await env.PAIR_LIMIT.limit({key:path+':'+ip})).success)return error(429,'Too many attempts. Try again in a minute.');
       }
+      if(path==='titles')return await titles(d.ids);
       if(path==='host'){
         if(typeof d.pin!=='string'||!PIN.test(d.pin))return error(400,'Enter a four-digit recovery PIN.');
         for(let i=0;i<3;i++){const code=hex(5).toUpperCase(),r=await send(env,code,'create',{code,pin:d.pin});if(r.status!==409)return r;}

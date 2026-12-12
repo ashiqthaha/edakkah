@@ -58,7 +58,16 @@ function extract(raw){try{const url=new URL(raw);if(!['https:','http:'].includes
   return id&&videoPattern.test(id)?id:null;
 }catch{return null;}}
 function idsFrom(value){const lines=value.trim().split(/\s+/).filter(Boolean), ids=[...new Set(lines.map(extract).filter(Boolean))].slice(0,20);return {ids,invalid:lines.filter(x=>!extract(x)).length};}
-function addIds(ids){let added=0;for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:'YouTube '+id});added++}}save();if(added)warmYT();return added;}
+function addIds(ids){const added=[];for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:fallbackName(id)});added.push(id)}}save();if(added.length){warmYT();needTitles(added);}return added.length;}
+/* Real titles: the laptop asks the server, which looks them up on YouTube (oEmbed). */
+const fallbackName=id=>'YouTube '+id,titleQueue=new Set();let titleBusy=false;
+function needTitles(ids){if(mode!=='host')return;for(const id of ids)if(crate.some(x=>x.id===id&&x.name===fallbackName(id)))titleQueue.add(id);pumpTitles();}
+async function pumpTitles(){if(titleBusy||!titleQueue.size)return;titleBusy=true;const batch=[...titleQueue].slice(0,20);batch.forEach(id=>titleQueue.delete(id));
+ try{const res=await fetch(base+'api/titles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:batch}),signal:AbortSignal.timeout(10000),cache:'no-store'});
+  if(res.ok){const {titles}=await res.json();let changed=false;
+   for(const row of crate){const t=titles?.[row.id];if(typeof t==='string'&&t&&row.name===fallbackName(row.id)){row.name=t.slice(0,120);changed=true;}}
+   if(changed){save();if(mode==='host')for(const side of sides)if(decks[side].video)$('title'+side).textContent=deckTitle(decks[side].video);if(picker.side)renderPicker();}}}
+ catch{}finally{titleBusy=false;pumpTitles();}}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(crate))}catch{}renderCrate($('tracks'),crate,false);$('count').textContent=crate.length+' queued'}
 function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;const art=$('art'+side);if(video&&art.dataset.id!==video){art.dataset.id=video;art.referrerPolicy='no-referrer';art.src=thumbUrl(video);}art.hidden=!video;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
 function setStatus(side,msg){decks[side].status=msg;showDeckStatus(side,msg,decks[side].video);}
@@ -235,9 +244,9 @@ if(restored?.host){
  host=restored.host;locked=true;ack=Number(restored.ack)||0;
  if(Number.isFinite(restored.fade))useFade(restored.fade);
  if(Array.isArray(restored.decks))sides.forEach((side,i)=>{if(videoPattern.test(restored.decks[i]??''))load(side,restored.decks[i]);});
- selectView('host');warmYT();pollHost(host);
+ selectView('host');warmYT();needTitles(crate.map(x=>x.id));pollHost(host);
 }else if(restored?.remote){
  remote=restored.remote;locked=!!restored.locked;selectView('remote');pollRemote(remote);
 }else{
- selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;else if(crate.length)warmYT();
+ selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;else if(crate.length){warmYT();needTitles(crate.map(x=>x.id));}
 }
