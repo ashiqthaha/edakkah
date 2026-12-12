@@ -2,6 +2,20 @@
 
 YouTube opens first. The laptop runs both visible YouTube players and sends sound to your amp. The phone controls the laptop via the same website. This streams the videos normally; it does not download them, strip their audio, block ads, or send a monitor feed to the phone.
 
+## Host on Cloudflare Workers (no Oracle required)
+
+Use the **Workers** deployment, not a static Pages upload. Cloudflare hosts the page and a short-lived pairing room via a SQLite-backed Durable Object. The laptop still plays YouTube directly to the amp. A public site visit cannot control a room without its one-time pairing code.
+
+From the repository root with Node.js 22+:
+
+```sh
+npm test
+npx wrangler login
+npx wrangler deploy
+```
+
+Open the HTTPS address Wrangler prints on both devices. For dashboard deploys, connect only this repository to **Workers Builds**, root directory `/`, no build command, deploy command `npx wrangler deploy`. Use the free Workers plan and keep the default workers.dev address until you decide to add a domain. Cloudflare usage limits apply; long sessions use polling requests. This does not install anything on Oracle.
+
 ## Start on the Oracle VM
 
 Use Node.js 22 or newer. No dependencies, account service or database to install. On your VM, clone this repository:\n\n```sh\ngit clone https://github.com/ashiqthaha/edakkah.git\ncd edakkah\n```\n\nThen start the app:

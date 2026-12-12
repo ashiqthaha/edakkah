@@ -51,7 +51,7 @@ try{const out=await api('host-poll',{...active,state:localState(),ack});if(host!
 if(out.paired)hostNote='Phone paired. End pairing to remove access.';for(const a of out.commands){if(a.seq>ack){try{perform(a)}catch{}ack=a.seq;}}
 $('hostNote').textContent=hostNote;
 }catch(e){if(host===active)$('hostNote').textContent=e.status===404?'Pairing expired. End pairing and start a new code.':'Remote connection interrupted. Laptop playback is unchanged.';}
-if(host===active)setTimeout(()=>pollHost(active),300);}
+if(host===active)setTimeout(()=>pollHost(active),500);}
 function selectView(next){mode=next;const joined=next==='remote';
 for(const side of sides){$('frame'+side).hidden=joined;$('remoteDeck'+side).hidden=!joined;}
 $('create').hidden=joined;$('disconnect').hidden=!joined;$('remoteMode').hidden=joined;
@@ -75,7 +75,7 @@ if(Date.now()-lastTouch>650)$('fade').value=s.fade;
 const version=JSON.stringify(s.crate);if(version!==crateVersion){crateVersion=version;renderCrate($('tracks'),s.crate,true);$('count').textContent=s.crate.length+' queued';}}
 async function pollRemote(active){if(remote!==active)return;try{const out=await api('state',active);if(remote!==active)return;remoteOnline=out.online;renderRemote(out.state);if(!remoteOnline)$('hostNote').textContent='Laptop disconnected. Controls unavailable.';else if(Date.now()-lastNotice>3000)$('hostNote').textContent='Connected. Sound stays on the laptop.';}
 catch(e){if(remote===active){remoteOnline=false;$('hostNote').textContent=e.status===404?'Room ended. Disconnect and pair again.':'Connection interrupted.';}}
-if(remote===active)setTimeout(()=>pollRemote(active),400);}
+if(remote===active)setTimeout(()=>pollRemote(active),650);}
 let lastNotice=0;
 async function sendCommand(action){const active=remote;if(!active||!remoteOnline)return false;try{await api('command',{...active,action});return true;}catch(e){if(remote===active){lastNotice=Date.now();$('hostNote').textContent=e.message;}return false;}}
 $('pair').onsubmit=async e=>{e.preventDefault();const code=$('code').value.trim().toUpperCase(),button=e.submitter;button.disabled=true;
