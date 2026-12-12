@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=dedication1">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=pilot1">
 <script src="appearance.js?v=2"></script>
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><nav class="studio-nav" aria-label="Studio panels"><a href="#console"><span aria-hidden="true">▦</span> Console</a><a href="#studio-mixer"><span aria-hidden="true">≡</span> Mixer</a><a href="#studio-crate"><span aria-hidden="true">▤</span> Crate</a></nav><div class="head-actions"><label class="skin-control">Skin <select id="deckSkin"><option value="classic">Classic</option><option value="studio">Studio</option><option value="rock">Rock ’n’ Roll</option></select></label><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
@@ -18,6 +18,12 @@
   <label for="guestUrl">YouTube video link</label><input id="guestUrl" type="url" required maxlength="500" placeholder="https://youtu.be/…" inputmode="url" autocomplete="off">
   <label for="guestName">Your name</label><input id="guestName" type="text" required maxlength="48" autocomplete="nickname">
   <label for="guestNote">Dedication <small>optional</small></label><textarea id="guestNote" maxlength="180" rows="2" placeholder="Who’s this one for?"></textarea>
+  <fieldset class="voice-field"><legend>Voice dedication <small>optional · free</small></legend>
+    <button type="button" id="voiceRecord">Hold to record</button>
+    <button type="button" id="voiceRemove" hidden>Remove recording</button>
+    <p id="voiceStatus" role="status">Up to 5 seconds. Only the DJ can hear your recording until they choose to play it.</p>
+    <audio id="voiceReview" controls preload="none" hidden></audio>
+  </fieldset>
   <button type="submit" id="guestSubmit" class="btn-primary" disabled>Send to the DJ</button>
   <p id="guestFeedback" role="status">One song per page. Refresh to make another request.</p>
  </form>
@@ -57,6 +63,14 @@
 <output id="requestStatus" role="status" hidden></output>
 </div>
 </aside>
+<details id="guestFeedbackPanel" class="experience" hidden>
+ <summary>How was your night?</summary>
+ <form id="experienceForm"><label for="experienceRating">Rating</label><select id="experienceRating" required><option value="">Choose a rating</option><option value="5">5 · Loved it</option><option value="4">4 · Good</option><option value="3">3 · Okay</option><option value="2">2 · Could be better</option><option value="1">1 · Not for me</option></select>
+ <label for="experienceComment">Comment <small>optional</small></label><textarea id="experienceComment" rows="2" maxlength="240"></textarea>
+ <button type="submit" id="experienceSend" class="btn-primary" disabled>Send private feedback</button><p id="experienceStatus" role="status">Only the booth can read this.</p></form>
+</details>
+<details id="boothExtras" class="experience" hidden><summary>Voice shout-outs &amp; guest feedback</summary><p id="voiceBoothStatus" role="status"></p><div id="boothVoices"></div><div id="boothFeedback"></div></details>
+<footer id="edCredit" hidden><a href="https://ashiqthaha.com/" target="_blank" rel="noopener noreferrer">Built by Ashiq Thaha</a></footer>
 <div id="picker" class="picker" role="dialog" aria-label="Track picker" tabindex="-1" hidden>
  <div class="picker-head"><span class="picker-deck" id="pickerDeck">DECK A</span><span class="picker-title">Load a track</span><button type="button" id="pickerClose" class="picker-x" aria-label="Close track picker">✕</button></div>
  <div class="picker-search"><input id="pickerSearch" type="search" role="combobox" aria-expanded="true" aria-controls="pickerList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search the crate…" aria-label="Search the crate"></div>
@@ -69,5 +83,5 @@
 <section id="sourceB" class="standby" inert><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script type="module" src="deck.js?v=dedication1"></script>
+<script type="module" src="deck.js?v=pilot1"></script>
 </html>

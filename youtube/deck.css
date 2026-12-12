@@ -427,3 +427,17 @@ button,input[type=text],input[type=search],input[type=password],textarea,select{
 .request-detail{min-width:0;overflow-wrap:anywhere}.request-detail a,.request-detail small{display:block}
 .request-detail p{margin:4px 0;color:inherit}
 @media(max-width:760px){.guest-request{grid-template-columns:minmax(0,1fr)}}
+
+.voice-field,.experience{min-width:0;border:1px solid #625377;border-radius:9px;background:#1b1b32;padding:10px}
+.voice-field legend{padding:0 6px;font-weight:700;color:#ffebcc}
+.voice-field button,.experience summary{min-height:44px}
+#voiceRecord{touch-action:none;user-select:none;-webkit-user-select:none}
+.voice-field p,.experience p{margin:5px 0;color:#d8d0e4;font-size:.85rem}
+audio{display:block;max-width:100%;margin-top:6px}
+.experience summary{cursor:pointer;align-content:center;color:#f4dcb7;font-weight:650}
+.experience form{display:grid;gap:7px;max-width:460px}
+.experience button{justify-self:start}
+#boothVoices,#boothFeedback{margin:12px 0}
+#boothVoices button{margin:4px}
+#edCredit{text-align:center;padding:6px;font-size:.75rem}
+#edCredit a{color:#b6afd0;text-underline-offset:3px}

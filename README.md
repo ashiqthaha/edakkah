@@ -67,3 +67,9 @@ Use **Skin → Studio** for the slate-and-amber workstation look, or **Classic**
 ### Party requests
 
 The registered laptop and the first valid phone remote keep the booth. To reconnect an expired phone session, open `/?remote` and use the server-configured remote code. The public page offers a guest form with one submission per page load, a required display name, and an optional dedication. DJs review requests in **Crate → Requested**. Approval queues the song on the laptop; only once the laptop confirms it in the crate can its dedication show up on the public disco board. Guests never receive pending requests.
+
+### Voice and feedback pilot
+
+Guests can attach a free voice dedication to a song request. Hold to record, release to stop, and listen back before sending. The browser and server enforce a five-second limit. The DJ can audition the clip in **Requested**, then deliberately send the approved clip to the booth from **Voice shout-outs & guest feedback**. Start it between songs. If browser autoplay is blocked, press Play on the booth laptop. No recording is public or automatically played. Voice clips are short-lived and kept in memory; they do not survive a server restart.
+
+**How was your night?** accepts a 1–5 rating and an optional comment, visible only to the two booth devices. Feedback is separate from requests and retains the latest 50 entries. The footer credits and links to Ashiq Thaha; there are no tracking redirects.

@@ -4,6 +4,17 @@ const digest=async x=>new Uint8Array(await crypto.subtle.digest('SHA-256',new Te
 const hash=async x=>Array.from(await digest(x),v=>v.toString(16).padStart(2,'0')).join('');
 const same=async(a,b)=>{if(typeof a!=='string'||a.length>256)return false;const [x,y]=await Promise.all([digest(a),digest(b)]);let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;};
 const clock=()=>Date.now();
+function validVoice(data){
+  if(typeof data!=='string'||data.length<120||data.length>106728||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return false;
+  try{
+    const b=Uint8Array.from(atob(data),c=>c.charCodeAt(0)),v=new DataView(b.buffer);
+    const tag=i=>String.fromCharCode(...b.slice(i,i+4));
+    return b.length>=844&&b.length<=80044&&b.length%2===0&&
+      tag(0)==='RIFF'&&v.getUint32(4,true)===b.length-8&&tag(8)==='WAVE'&&tag(12)==='fmt '&&v.getUint32(16,true)===16&&
+      v.getUint16(20,true)===1&&v.getUint16(22,true)===1&&v.getUint32(24,true)===8000&&v.getUint32(28,true)===16000&&
+      v.getUint16(32,true)===2&&v.getUint16(34,true)===16&&tag(36)==='data'&&v.getUint32(40,true)===b.length-44;
+  }catch{return false;}
+}
 const guestText=(x,max)=>typeof x==='string'?x.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/g,' ').trim().slice(0,max):'';
 function youtubeVideo(link){
   if(typeof link!=='string'||link.length>500)return '';
@@ -39,7 +50,9 @@ export async function venueEdge(request,env,path,d,send,json,error){
   if(type==='broadcast'){data.state=d.state;data.ack=d.ack;}
   if(type==='command')data.action=d.action;
   if(type==='laptop-lock')data.locked=d.locked;
-  if(type==='suggest')Object.assign(data,{url:d.url,name:d.name,dedication:d.dedication,ticket:d.ticket});
+  if(type==='suggest')Object.assign(data,{url:d.url,name:d.name,dedication:d.dedication,ticket:d.ticket,voice:d.voice});
+  if(type==='feedback')Object.assign(data,{ticket:d.ticket,rating:d.rating,comment:d.comment});
+  if(type==='voice'||type==='voice-play')data.id=d.id;
   if(type==='moderate'){data.id=d.id;data.accept=d.accept===true;}
   const r=await send(env,'edakkah-venue-v1','venue/'+type,data);
   if(!r.ok)return r;
@@ -57,7 +70,7 @@ export async function venueEdge(request,env,path,d,send,json,error){
 export class Venue{
   constructor(storage,parseAction,parseState,json,error){
     Object.assign(this,{storage,parseAction,parseState,json,error});this.tail=Promise.resolve();
-    this.state=null;this.seen=0;this.commands=[];this.seq=0;this.tickets=new Map();
+    this.state=null;this.seen=0;this.commands=[];this.seq=0;this.tickets=new Map();this.voices=new Map();
   }
   fetch(type,d){
     const task=this.tail.then(()=>this.run(type,d));this.tail=task.catch(()=>{});return task;
@@ -69,11 +82,16 @@ export class Venue{
     const now=clock(),online=!!this.state&&now-this.seen<10000;
     const isHost=TOKEN.test(d.host??'')&&await hash(d.host)===stored.host;
     stored.remotes=stored.remotes.filter(x=>x.expires>now).slice(0,1);
-    stored.approved??=[];stored.dedications??=[];
+    stored.approved??=[];stored.dedications??=[];stored.feedback??=[];
+    for(const [id,voice] of this.voices)if(voice.expires<=now)this.voices.delete(id);
+    const ticket=TOKEN.test(d.ticket??'')?this.tickets.get(d.ticket):null;
+    const privateVoice=item=>({...item,hasVoice:this.voices.has(item.id)});
+    const approvedVoice=()=>stored.dedications.filter(x=>this.voices.has(x.id));
+    const booth=()=>({requests:stored.requests.map(privateVoice),approvedVoice:approvedVoice(),feedback:stored.feedback,locked:!!stored.locked});
     const remoteId=TOKEN.test(d.remote??'')?await hash(d.remote):'';
     const remote=stored.remoteEpoch===d.remoteEpoch?stored.remotes.find(x=>x.id===remoteId):null;
     const role=isHost?'laptop':remote?'remote':'guest';
-    const privateFields=role==='guest'?{}:{requests:stored.requests,locked:!!stored.locked};
+    const privateFields=role==='guest'?{}:booth();
     const state=online?this.state:null;
     const dedications=stored.dedications;
     const publicDeck=deck=>({...deck,title:state.crate.find(x=>x.id===deck.video)?.name??''});
@@ -96,22 +114,48 @@ export class Venue{
     }
     if(type==='guest-ticket'){
       if(role!=='guest')return denied();
-      for(const [key,expires] of this.tickets)if(expires<=now)this.tickets.delete(key);
+      for(const [key,expires] of this.tickets)if(expires.expires<=now)this.tickets.delete(key);
       if(this.tickets.size>=1000)return this.error(429,'The request desk is busy. Refresh in a minute.');
-      const ticket=random();this.tickets.set(ticket,now+30*60000);
+      const ticket=random();this.tickets.set(ticket,{expires:now+30*60000,song:false,feedback:false});
       return ok({ticket});
     }
     if(type==='suggest'){
       if(role!=='guest')return denied();
       if(!online)return this.error(409,'The deck is offline.');
-      if(!TOKEN.test(d.ticket??'')||!(this.tickets.get(d.ticket)>now))return this.error(409,'Refresh to send a new request.');
+      if(!ticket||ticket.expires<=now||ticket.song)return this.error(409,'Refresh to send a new request.');
       const video=youtubeVideo(d.url),name=guestText(d.name,48),dedication=guestText(d.dedication,180);
       if(!video||!name)return this.error(400,'Add your name and one valid YouTube video link.');
       if(stored.requests.some(x=>x.video===video)||stored.approved.some(x=>x.video===video))return this.error(409,'That song is already waiting for the DJ.');
       if(stored.requests.length>=30)return this.error(429,'The request queue is full.');
-      stored.requests.push({id:stored.nextRequest++,video,name,dedication});
-      await save();this.tickets.delete(d.ticket);
+      if(d.voice&&!validVoice(d.voice))return this.error(400,'Record a voice dedication of up to five seconds.');
+      if(d.voice&&this.voices.size>=30)return this.error(429,'Voice queue is full. You can still send the song request without audio.');
+      const id=stored.nextRequest++;
+      stored.requests.push({id,video,name,dedication});
+      await save();ticket.song=true;
+      if(d.voice)this.voices.set(id,{data:d.voice,expires:now+LIFE});
       return ok({ok:true,added:1});
+    }
+    if(type==='feedback'){
+      if(role!=='guest'||!ticket||ticket.expires<=now||ticket.feedback)return denied();
+      if(!Number.isInteger(d.rating)||d.rating<1||d.rating>5)return this.error(400,'Choose a rating from 1 to 5.');
+      stored.feedback.unshift({rating:d.rating,comment:guestText(d.comment,240),at:now});
+      stored.feedback=stored.feedback.slice(0,50);await save();ticket.feedback=true;
+      return ok({ok:true});
+    }
+    if(type==='voice'||type==='voice-play'){
+      if(!remote&&(!isHost||stored.locked))return denied();
+      const approved=stored.dedications.some(x=>x.id===d.id);
+      const clip=this.voices.get(d.id);
+      if(!clip||(!approved&&!stored.requests.some(x=>x.id===d.id)))return this.error(404,'Voice clip expired.');
+      if(type==='voice')return ok({data:clip.data});
+      if(!approved||!online)return denied();
+      this.commands=this.commands.filter(x=>now-x.at<8000);
+      if(this.commands.length>=80)return this.error(429,'Try again in a moment.');
+      if(remote){
+        this.commands.push({kind:'voice',id:d.id,at:now,seq:++this.seq});
+        return ok({ok:true});
+      }
+      return ok({data:clip.data});
     }
     if(type==='laptop-lock'){
       if(!remote)return denied();
@@ -132,7 +176,7 @@ export class Venue{
         if(ids.size>=50&&!ids.has(stored.requests[index].video))return this.error(409,'The main queue is full. Request kept.');
       }
       const [item]=stored.requests.splice(index,1);
-      if(d.accept)stored.approved.push(item);
+      if(d.accept)stored.approved.push(item);else this.voices.delete(item.id);
       await save();
       return ok({ok:true});
     }
@@ -149,7 +193,7 @@ export class Venue{
           const title=this.state.crate.find(x=>x.id===item.video)?.name||'';
           stored.dedications.unshift({id:item.id,video:item.video,title,name:item.name,dedication:item.dedication});
         }
-        stored.dedications=stored.dedications.slice(0,5);
+        for(const aged of stored.dedications.splice(5))this.voices.delete(aged.id);
         await save();
       }
       // An approved song is retried across disconnects and restarts until the laptop reports it in the crate.
@@ -158,7 +202,7 @@ export class Venue{
         const ids=stored.approved.map(x=>x.video).filter(id=>!pendingIds.has(id)).slice(0,20);
         if(ids.length)this.commands.push({kind:'add',ids,seq:++this.seq,at:now});
       }
-      return ok({role,online:true,commands:this.commands,requests:stored.requests,locked:!!stored.locked,dedications:stored.dedications});
+      return ok({role,online:true,commands:this.commands.map(c=>c.kind==='voice'?{...c,data:this.voices.get(c.id)?.data}:c),...booth(),dedications:stored.dedications});
     }
     if(type==='command'){
       if(!remote||!online)return denied();

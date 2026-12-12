@@ -7,13 +7,13 @@ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(status,body)=>Response.json(body,{status,headers});
 const error=(status,message)=>json(status,{error:message});
 const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
-async function readBody(request){
+async function readBody(request,limit=8192){
   if(!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')??''))return {error:error(415,'JSON required')};
   const input=request.body?.getReader();
   if(!input)return {error:error(400,'Invalid request')};
   const decoder=new TextDecoder();let length=0,raw='';
   for(;;){const {value,done}=await input.read();if(done)break;length+=value.byteLength;
-    if(length>8192){await input.cancel().catch(()=>{});return {error:error(413,'Too large')}}
+    if(length>limit){await input.cancel().catch(()=>{});return {error:error(413,'Too large')}}
     raw+=decoder.decode(value,{stream:true});
   }
   try{const data=JSON.parse(raw+decoder.decode());if(!data||typeof data!=='object'||Array.isArray(data))throw Error();return {data};}
@@ -154,7 +154,7 @@ export default {
       if(site==='cross-site'||site==='same-site'||(origin&&origin!==url.origin))return error(403,'Open Edakkah on the same site.');
       const path=url.pathname.slice(5);
       if(!path.startsWith('venue/')&&path!=='titles'&&path!=='host'&&!actions.has(path))return error(404,'Not found');
-      const parsed=await readBody(request);if(parsed.error)return parsed.error;const d=parsed.data;
+      const parsed=await readBody(request,path==='venue/suggest'?112000:8192);if(parsed.error)return parsed.error;const d=parsed.data;
       if(path.startsWith('venue/'))return await venueEdge(request,env,path,d,send,json,error);
       if(path!=='titles'&&venueConfigured(env))return error(404,'Not found');
       if(path==='host'||path==='pair'||path==='titles'){

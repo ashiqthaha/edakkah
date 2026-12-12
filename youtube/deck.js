@@ -13,7 +13,7 @@ let crateTab='main';
 const requestTitles=new Map();
 let venue=false,venueRole='guest',venueOnline=false,venueRequestsVersion='',venueEpoch=0,venueLockBusy=false;
 let rosterVersion='',cueVersion='';
-let guestTicket='',guestBusy=false,guestSent=false,dedicationVersion='';
+let guestTicket='',guestBusy=false,guestSent=false,dedicationVersion='',extrasVersion='',experienceSent=false,experienceBusy=false;
 const MAX_REMOTES=4;
 const picker={side:null,rows:[],active:-1};
 let remoteCrate=[];
@@ -123,7 +123,7 @@ function prebuffer(side,id){const d=decks[side];clearTimeout(d.bufTimer);d.armed
  d.bufTimer=setTimeout(()=>{if(!d.prebuffer)return;d.player.pauseVideo();d.player.seekTo(0,true);endBuffer(side,false);},15000);}
 function endBuffer(side,ok){const d=decks[side];if(!d.prebuffer)return;d.prebuffer=false;clearTimeout(d.bufTimer);d.player.unMute();useFade(fade);d.armed=ok;setStatus(side,ok?READY:'Cued · press Play');}
 function syncTitle(side,p){const meta=p.getVideoData?.(),row=crate.find(x=>x.id===decks[side].video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}
-function perform(a){if(a.kind==='fade')return useFade(a.value);
+function perform(a){if(a.kind==='voice'){if(venue&&venueRole==='laptop'&&a.data)void playBoothVoice(a.data);return;}if(a.kind==='fade')return useFade(a.value);
 if(a.kind==='add')return addIds(a.ids);
 if(a.kind==='load'){addIds([a.video]);return load(a.deck,a.video)}
 const d=decks[a.deck];if(!d?.ready||!d.video)return;
@@ -297,7 +297,12 @@ function updateVenueControls(){
  $('libMain').hidden=guest;
  $('studio-crate').hidden=guest;
  $('guestRequest').hidden=!guest||!$('venueSetup').hidden;
- $('guestSubmit').disabled=!venueOnline||!guestTicket||guestBusy||guestSent;
+ $('guestSubmit').disabled=!venueOnline||!guestTicket||guestBusy||guestSent||!!capture;
+ $('guestFeedbackPanel').hidden=!guest||!$('venueSetup').hidden;
+ $('edCredit').hidden=!guest||!$('venueSetup').hidden;
+ $('boothExtras').hidden=guest;
+ $('boothVoices').inert=!play;
+ $('experienceSend').disabled=!guestTicket||experienceSent||experienceBusy;
  $('tracks').inert=!play;
  setCrateTab(crateTab);
  $('requestRows').inert=localLock||(!local&&!venueOnline);
@@ -376,10 +381,137 @@ function renderVenueRequests(items=[]){
    const from=document.createElement('small');from.textContent='From '+item.name;detail.append(from);
    if(item.dedication){const note=document.createElement('p');note.textContent=item.dedication;detail.append(note);}
   }
+  if(item.hasVoice){
+   const preview=document.createElement('button');preview.type='button';preview.textContent='Listen privately';
+   preview.onclick=()=>void previewVoice(item.id,detail,preview);
+   detail.append(preview);
+  }
   row.append(thumbImg(item.video,'thumb'),detail,actions);rows.append(row);
  }
  void labelRequests(rows);
 }
+let recording='',recordingUrl='',capture=null,hold=false,voiceOutput=null;
+const samplesToWav=samples=>{
+ const bytes=new Uint8Array(44+samples.length*2),v=new DataView(bytes.buffer);
+ const tag=(i,s)=>{for(const c of s)bytes[i++]=c.charCodeAt(0);};
+ tag(0,'RIFF');v.setUint32(4,bytes.length-8,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);
+ v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);
+ v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,samples.length*2,true);
+ for(let i=0;i<samples.length;i++)v.setInt16(44+2*i,Math.round(Math.max(-1,Math.min(1,samples[i]))*32767),true);
+ let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return btoa(binary);
+};
+const voiceUrl=data=>URL.createObjectURL(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'audio/wav'}));
+function clearVoice(){
+ if(recordingUrl)URL.revokeObjectURL(recordingUrl);
+ recordingUrl='';recording='';$('voiceReview').pause();$('voiceReview').removeAttribute('src');$('voiceReview').hidden=true;$('voiceRemove').hidden=true;
+}
+function stopVoice(discard=false){
+ const rec=capture;if(!rec)return;
+ capture=null;clearTimeout(rec.timer);rec.node?.disconnect();rec.input?.disconnect();
+ rec.stream?.getTracks().forEach(t=>t.stop());void rec.ctx.close().catch(()=>{});
+ $('voiceRecord').textContent='Hold to record';
+ if(!discard&&rec.samples.length>=400){
+  clearVoice();recording=samplesToWav(rec.samples);recordingUrl=voiceUrl(recording);$('voiceReview').src=recordingUrl;
+  $('voiceReview').hidden=false;$('voiceRemove').hidden=false;$('voiceStatus').textContent='Listen back before sending. You can also remove and re-record it.';
+ }else $('voiceStatus').textContent=discard?'Recording canceled.':'Hold again to record at least a fraction of a second.';
+ updateVenueControls();
+}
+async function beginVoice(){
+ if(capture||guestSent||guestBusy)return;
+ const AudioContext=window.AudioContext||window.webkitAudioContext;
+ if(!navigator.mediaDevices?.getUserMedia||!AudioContext){$('voiceStatus').textContent='Microphone unavailable. You can still send a text dedication.';return;}
+ let rec;
+ try{
+  const ctx=new AudioContext();
+  rec={ctx,samples:[],total:0,phase:0,sum:0,count:0};
+  capture=rec;updateVenueControls();
+  void ctx.resume().catch(()=>{});
+  $('voiceStatus').textContent='Allow microphone access if prompted, then hold to talk.';
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
+  if(capture!==rec){stream.getTracks().forEach(t=>t.stop());return;}
+  rec.stream=stream;
+  rec.input=ctx.createMediaStreamSource(stream);rec.node=ctx.createScriptProcessor(1024,1,1);
+  const silent=ctx.createGain();silent.gain.value=0;
+  rec.input.connect(rec.node);rec.node.connect(silent);silent.connect(ctx.destination);
+  rec.node.onaudioprocess=e=>{
+   if(capture!==rec)return;
+   const buffer=e.inputBuffer.getChannelData(0);
+   for(const sample of buffer){
+    rec.sum+=sample;rec.count++;rec.phase+=8000;
+    if(rec.phase>=ctx.sampleRate){
+     rec.phase-=ctx.sampleRate;rec.samples.push(rec.sum/rec.count);rec.sum=0;rec.count=0;
+     if(rec.samples.length===40000){stopVoice();return;}
+    }
+   }
+  };
+  $('voiceRecord').textContent='Recording…';
+  $('voiceStatus').textContent='Recording. Release to stop (5 seconds max).';
+  rec.timer=setTimeout(()=>stopVoice(),5000);
+ }catch{
+  if(capture===rec)stopVoice(true);
+  $('voiceStatus').textContent='Could not open the microphone. You can still send text.';
+ }
+}
+$('voiceRecord').onpointerdown=e=>{
+ if(e.button!==0)return;e.preventDefault();hold=true;
+ $('voiceRecord').setPointerCapture(e.pointerId);void beginVoice();
+};
+$('voiceRecord').onpointerup=()=>{if(hold){hold=false;stopVoice();}};
+$('voiceRecord').onpointercancel=()=>{hold=false;stopVoice(true);};
+$('voiceRecord').onclick=e=>{if(e.detail===0){if(capture)stopVoice();else void beginVoice();}};
+$('voiceRecord').oncontextmenu=e=>e.preventDefault();
+$('voiceRemove').onclick=()=>{clearVoice();$('voiceStatus').textContent='Recording removed.';};
+window.addEventListener('pagehide',()=>{if(capture)stopVoice(true);});
+function voiceAudio(data){
+ const a=new Audio(voiceUrl(data));a.controls=true;a.preload='none';return a;
+}
+async function previewVoice(id,target,button){
+ button.disabled=true;
+ try{
+  const {data}=await api('venue/voice',{id});
+  const audio=voiceAudio(data);target.append(audio);
+  try{await audio.play();}catch{}
+ }catch(e){$('requestStatus').textContent=e.message;$('requestStatus').hidden=false;button.disabled=false;}
+}
+async function playBoothVoice(data){
+ const status=$('voiceBoothStatus');
+ if(voiceOutput){voiceOutput.pause();URL.revokeObjectURL(voiceOutput.src);voiceOutput.remove();}
+ voiceOutput=voiceAudio(data);$('boothExtras').open=true;status.after(voiceOutput);
+ try{await voiceOutput.play();status.textContent='Playing approved shout-out.';}
+ catch{status.textContent='Select Play on the laptop to send the shout-out to the speakers.';}
+}
+function renderExtras(voices=[],feedback=[]){
+ const v=JSON.stringify([voices,feedback]);if(v===extrasVersion)return;extrasVersion=v;
+ const list=$('boothVoices'),notes=$('boothFeedback');list.replaceChildren();notes.replaceChildren();
+ const heading=document.createElement('h3');heading.textContent='Approved voice clips';list.append(heading);
+ if(!voices.length)list.append('No approved clips.');
+ for(const item of voices){
+  const button=document.createElement('button');button.type='button';button.textContent='Play '+item.name+' on booth';
+  button.onclick=async()=>{
+   try{
+    const out=await api('venue/voice-play',{id:item.id});
+    if(out.data)await playBoothVoice(out.data);
+    else $('voiceBoothStatus').textContent='Sent to the booth laptop.';
+   }catch(e){$('voiceBoothStatus').textContent=e.message;}
+  };
+  list.append(button);
+ }
+ const title=document.createElement('h3');title.textContent='Private guest feedback ('+feedback.length+')';notes.append(title);
+ for(const item of feedback){
+  const p=document.createElement('p');p.textContent=item.rating+'/5'+(item.comment?' · '+item.comment:'');notes.append(p);
+ }
+}
+$('experienceForm').onsubmit=async e=>{
+ e.preventDefault();
+ if(!guestTicket||experienceBusy||experienceSent)return;
+ experienceBusy=true;updateVenueControls();
+ try{
+  await api('venue/feedback',{ticket:guestTicket,rating:Number($('experienceRating').value),comment:$('experienceComment').value});
+  experienceSent=true;$('experienceForm').reset();$('experienceStatus').textContent='Feedback sent privately.';
+ }catch(e){$('experienceStatus').textContent=e.message;}
+ finally{experienceBusy=false;updateVenueControls();}
+};
 function showDedications(items=[]){
  const version=JSON.stringify(items);if(version===dedicationVersion)return;dedicationVersion=version;
  $('dedicationBoard').hidden=!items.length;
@@ -398,8 +530,8 @@ $('guestForm').onsubmit=async e=>{
  if(venueRole!=='guest'||!venueOnline||!guestTicket||guestBusy||guestSent)return;
  guestBusy=true;updateVenueControls();
  try{
-  await api('venue/suggest',{url:$('guestUrl').value.trim(),name:$('guestName').value,dedication:$('guestNote').value,ticket:guestTicket});
-  guestSent=true;guestTicket='';$('guestForm').reset();
+  await api('venue/suggest',{url:$('guestUrl').value.trim(),name:$('guestName').value,dedication:$('guestNote').value,ticket:guestTicket,voice:recording});
+  guestSent=true;clearVoice();$('voiceRecord').disabled=true;$('guestForm').reset();
   $('guestFeedback').textContent='Sent to the DJ. Refresh to request another song.';
  }catch(e){$('guestFeedback').textContent=e.message;}
  finally{guestBusy=false;updateVenueControls();}
@@ -415,6 +547,7 @@ function showVenue(out){
  if(venueRole!=='laptop')renderRemote(out.state?{...out.state,crate:out.state.crate??[]}:{A:{video:'',status:'Deck offline'},B:{video:'',status:'Deck offline'},crate:[],fade:-1});
  if(venueRole!=='guest')renderVenueRequests(out.requests);
  showDedications(out.dedications);
+ if(venueRole!=='guest')renderExtras(out.approvedVoice,out.feedback);
  updateVenueControls();
 }
 async function venuePoll(epoch){
