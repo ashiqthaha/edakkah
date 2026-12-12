@@ -88,19 +88,29 @@ const script=document.createElement('script');script.src='https://www.youtube.co
 window.onYouTubeIframeAPIReady=()=>{apiReady=true;for(const side of sides)mountPlayer(side);};
 function mountPlayer(side){const deck=decks[side];if(!apiReady||deck.player)return;deck.player=new YT.Player('player'+side,{width:'100%',height:'100%',playerVars:{playsinline:1,autoplay:0,controls:1,origin:location.origin},
 events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;if(!deck.video)setStatus(side,'Deck ready · load a track');useFade(fade);if(deck.video)load(side,deck.video);},
-onStateChange:e=>{const state=e.data;const map={[-1]:'Not started',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued · press Play'};if(state in map)setStatus(side,map[state]);if(state===1||state===5){useFade(fade);const meta=e.target.getVideoData?.();const row=crate.find(x=>x.id===deck.video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}},
-onAutoplayBlocked:()=>setStatus(side,'Press Play in the YouTube source player below.'),
-onError:e=>setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').')}});
+onStateChange:e=>{const state=e.data;if(state===1||state===5)syncTitle(side,e.target);
+ if(deck.prebuffer){if(state===1){e.target.pauseVideo();e.target.seekTo(0,true);}else if(state===2)endBuffer(side,true);else if(state===0)endBuffer(side,false);return;}
+ if(state===1)deck.armed=false;
+ if(deck.armed&&(state===2||state===3))return setStatus(side,READY);
+ const map={[-1]:'Not started',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued · press Play'};if(state in map)setStatus(side,map[state]);if(state===1||state===5)useFade(fade);},
+onAutoplayBlocked:()=>{if(deck.prebuffer)return endBuffer(side,false);setStatus(side,'Press Play in the YouTube source player below.');},
+onError:e=>{if(deck.prebuffer){deck.prebuffer=false;clearTimeout(deck.bufTimer);e.target.unMute();}deck.armed=false;setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').');}}});
 }
 function load(side,id){const deck=decks[side];deck.video=id;$('title'+side).textContent=deckTitle(id);updateSources();markDecks();launchYT();mountPlayer(side);updateControls();
 if(!deck.ready){setStatus(side,'Waiting for the YouTube player…');return}
-deck.player.cueVideoById(id);setStatus(side,'Cue requested · press Play');}
+prebuffer(side,id);}
+/* Pre-buffer: start the track muted, stop on its first frame, rewind and unmute, so Play is instant. */
+const READY='Ready · press Play';
+function prebuffer(side,id){const d=decks[side];clearTimeout(d.bufTimer);d.armed=false;d.prebuffer=true;d.player.mute();d.player.loadVideoById({videoId:id,startSeconds:0});setStatus(side,'Pre-buffering…');
+ d.bufTimer=setTimeout(()=>{if(!d.prebuffer)return;d.player.pauseVideo();d.player.seekTo(0,true);endBuffer(side,false);},15000);}
+function endBuffer(side,ok){const d=decks[side];if(!d.prebuffer)return;d.prebuffer=false;clearTimeout(d.bufTimer);d.player.unMute();useFade(fade);d.armed=ok;setStatus(side,ok?READY:'Cued · press Play');}
+function syncTitle(side,p){const meta=p.getVideoData?.(),row=crate.find(x=>x.id===decks[side].video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}
 function perform(a){if(a.kind==='fade')return useFade(a.value);
 if(a.kind==='add')return addIds(a.ids);
 if(a.kind==='load'){addIds([a.video]);return load(a.deck,a.video)}
 const d=decks[a.deck];if(!d?.ready||!d.video)return;
-if(a.kind==='play')d.player.playVideo();
-if(a.kind==='pause')d.player.pauseVideo();}
+if(a.kind==='play'){if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
+if(a.kind==='pause'){d.armed=false;d.player.pauseVideo();}}
 const thumbUrl=id=>'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';
 function thumbImg(id,cls){const img=new Image();img.className=cls;img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.classList.add('broken');img.src=thumbUrl(id);return img;}
 function sendToDeck(side,id){if(mode==='remote'){if(canPlay)sendCommand({kind:'load',deck:side,video:id});}else if(!locked)load(side,id);}
