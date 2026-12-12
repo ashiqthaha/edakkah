@@ -49,7 +49,7 @@
  <div class="transport"><button class="pause" data-pause="B" aria-label="Pause deck B"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="B" aria-label="Play deck B"><span class="ico">▶︎</span><span class="lbl">Play</span></button></div>
 </section>
 </section>
-<aside class="library" id="studio-crate" aria-label="Crate">
+<aside class="library" id="studio-crate" aria-label="Crate"><div id="partyControls" class="session"><button id="partyStart" class="btn-primary" type="button" disabled>Start party mix</button> <button id="partyToggle" class="btn-outline" type="button" aria-pressed="true">Auto DJ on</button><p id="partyStatus" role="status">120 remixes included. Start on this laptop.</p></div>
 <div class="lib-side"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
 <form id="add"><label for="urls" id="urlLabel">Paste YouTube links, one per line</label><textarea id="urls" rows="4" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button id="addButton" class="btn-primary">Add to crate</button></form><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section></div>
 <div id="libMain" class="lib-main">
@@ -83,5 +83,5 @@
 <section id="sourceB" class="standby" inert><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script type="module" src="deck.js?v=pilot2"></script>
+<script type="module" src="deck.js?v=lan-party1"></script>
 </html>

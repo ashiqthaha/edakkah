@@ -1,12 +1,16 @@
 'use strict';
 import {nextCrateVideo} from './rotation.js';
+import {PARTY_CATALOG} from './party-catalog.js';
 const $=id=>document.getElementById(id);
 const sides=['A','B'];
 const decks=Object.fromEntries(sides.map(side=>[side,{player:null,ready:false,video:'',status:'Select a track from the crate.'}]));
 const videoPattern=/^[A-Za-z0-9_-]{11}$/;
 const storeKey='edakkah-youtube-crate';
 let crate=[];
-try{const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');if(Array.isArray(saved))crate=saved.filter(x=>typeof x?.id==='string'&&videoPattern.test(x.id)&&typeof x.name==='string').slice(0,50)}catch{}
+try{const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');if(Array.isArray(saved))crate=saved.filter(x=>typeof x?.id==='string'&&videoPattern.test(x.id)&&typeof x.name==='string').slice(0,150)}catch{}
+const savedById=new Map(crate.map(row=>[row.id,row]));
+const catalogIds=new Set(PARTY_CATALOG.map(row=>row.id));
+crate=[...PARTY_CATALOG.map(row=>savedById.get(row.id)??row),...crate.filter(row=>!catalogIds.has(row.id))].slice(0,150);
 let host=null,remote=null,ack=0,mode='host',apiStarted=false,apiReady=false,fade=Number($('fade').value);
 let locked=false,inviteUntil=0,remoteCount=0,bootstrapping=true,admin=false,canPlay=false,invite='';
 let crateTab='main';
@@ -34,6 +38,9 @@ function roomAccess(data){
 function updateControls(){
  if(venue)return updateVenueControls();
 const joined=mode==='remote', localLock=mode==='host'&&locked;
+$('partyControls').hidden=joined;
+$('partyStart').disabled=localLock||!decks.A.ready||!decks.B.ready;
+$('partyToggle').disabled=localLock;
 $('fade').disabled=localLock||(joined&&!canPlay);
 $('urls').disabled=localLock;
 $('add').querySelector('button').disabled=localLock;
@@ -64,7 +71,7 @@ function extract(raw){try{const url=new URL(raw);if(!['https:','http:'].includes
   return id&&videoPattern.test(id)?id:null;
 }catch{return null;}}
 function idsFrom(value){const lines=value.trim().split(/\s+/).filter(Boolean), ids=[...new Set(lines.map(extract).filter(Boolean))].slice(0,20);return {ids,invalid:lines.filter(x=>!extract(x)).length};}
-function addIds(ids){const added=[];for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:fallbackName(id)});added.push(id)}}save();if(added.length){warmYT();needTitles(added);}return added.length;}
+function addIds(ids){const added=[];for(const id of ids){if(crate.length>=150)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:fallbackName(id)});added.push(id)}}save();if(added.length){warmYT();needTitles(added);}return added.length;}
 /* Real titles: the laptop asks the server, which looks them up on YouTube (oEmbed). */
 const fallbackName=id=>'YouTube '+id,titleQueue=new Set();let titleBusy=false;
 function needTitles(ids){if(mode!=='host')return;for(const id of ids)if(crate.some(x=>x.id===id&&x.name===fallbackName(id)))titleQueue.add(id);pumpTitles();}
@@ -93,21 +100,20 @@ function launchYT(){if(apiStarted)return;apiStarted=true;
 const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>sides.forEach(side=>setStatus(side,'YouTube could not connect. Refresh the laptop page.'));document.head.append(script);}
 window.onYouTubeIframeAPIReady=()=>{apiReady=true;for(const side of sides)mountPlayer(side);};
 function mountPlayer(side){const deck=decks[side];if(!apiReady||deck.player)return;deck.player=new YT.Player('player'+side,{width:'100%',height:'100%',playerVars:{playsinline:1,autoplay:0,controls:1,origin:location.origin},
-events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;if(!deck.video)setStatus(side,'Deck ready · load a track');useFade(fade);if(deck.video)load(side,deck.video);},
+events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;if(!deck.video)setStatus(side,'Deck ready · load a track');useFade(fade);if(deck.video)load(side,deck.video);updateControls();},
 onStateChange:e=>{const state=e.data;if(state===1||state===5)syncTitle(side,e.target);
  if(deck.prebuffer){if(state===1){e.target.pauseVideo();e.target.seekTo(0,true);}else if(state===2)endBuffer(side,true);else if(state===0)endBuffer(side,false);return;}
- if(state===1){deck.armed=false;deck.endHandled=false;}
+ if(state===1){deck.armed=false;deck.endHandled=false;if(partyEnabled)partyPlaying(side,e.target);}
  if(state===0&&!deck.endHandled&&deck.video){
   const ended=e.target.getVideoData?.()?.video_id;
   if(ended&&ended!==deck.video)return;
   deck.endHandled=true;
-  const next=nextCrateVideo(crate,deck.video,decks[side==='A'?'B':'A'].video);
-  if(next){load(side,next,true);return;}
+  if(partyEnabled&&partySide===side){partyAdvance(side);return;}
  }
  if(deck.armed&&(state===2||state===3))return setStatus(side,READY);
  const map={[-1]:'Not started',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued · press Play'};if(state in map)setStatus(side,map[state]);if(state===1||state===5)useFade(fade);},
-onAutoplayBlocked:()=>{if(deck.prebuffer)return endBuffer(side,false);setStatus(side,'Press Play in the YouTube source player below.');},
-onError:e=>{if(deck.prebuffer){deck.prebuffer=false;clearTimeout(deck.bufTimer);e.target.unMute();}deck.armed=false;setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').');}}});
+onAutoplayBlocked:()=>{if(deck.prebuffer)return endBuffer(side,false);if(partySide===side){clearTimeout(partyTimer);$('partyStatus').textContent='Browser paused the handoff. Press Play on Deck '+side+' to continue.';}setStatus(side,'Press Play in the YouTube source player below.');},
+onError:e=>{if(deck.prebuffer){deck.prebuffer=false;clearTimeout(deck.bufTimer);e.target.unMute();}deck.armed=false;if(partyEnabled){const failed=e.target.getVideoData?.()?.video_id;if(deck.video&&(!failed||failed===deck.video)){partyFailed.add(deck.video);if(partySide===side){partyAdvance(side);return;}}}setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').');}}});
 }
 function load(side,id,continuous=false){const deck=decks[side];deck.video=id;deck.endHandled=true;$('title'+side).textContent=deckTitle(id);updateSources();markDecks();launchYT();mountPlayer(side);updateControls();
 if(!deck.ready){setStatus(side,'Waiting for the YouTube player…');return}
@@ -127,8 +133,68 @@ function perform(a){if(a.kind==='voice'){if(venue&&venueRole==='laptop'&&a.data)
 if(a.kind==='add')return addIds(a.ids);
 if(a.kind==='load'){addIds([a.video]);return load(a.deck,a.video)}
 const d=decks[a.deck];if(!d?.ready||!d.video)return;
-if(a.kind==='play'){if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
-if(a.kind==='pause'){d.armed=false;d.player.pauseVideo();}}
+if(a.kind==='play'){if(partyEnabled){partyFailed.clear();partySide=a.deck;useFade(a.deck==='A'?-1:1);}if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
+if(a.kind==='pause'){if(partySide===a.deck){clearTimeout(partyTimer);partySide=null;}d.armed=false;d.player.pauseVideo();}}
+let partyEnabled=true, partySide=null, partyTimer=null;
+const partyFailed=new Set();
+const opposite=side=>side==='A'?'B':'A';
+function partyNext(current){
+ const ids=crate.map(x=>x.id),at=ids.indexOf(current);
+ for(let step=1;step<=ids.length;step++){
+  const id=ids[(at+step)%ids.length];
+  if(!partyFailed.has(id)&&(id!==current||ids.length===1))return id;
+ }
+ return null;
+}
+function partyCue(side,id){
+ const d=decks[side]; if(!d.ready||!id)return;
+ clearTimeout(d.bufTimer);d.prebuffer=false;d.armed=false;d.endHandled=true;
+ d.video=id; $('title'+side).textContent=deckTitle(id);updateSources();markDecks();updateControls();
+ setStatus(side,'Up next');d.player.cueVideoById({videoId:id,startSeconds:0});
+}
+function partyPlaying(side,player){
+ if(!partySide)partySide=side;
+ if(partySide!==side)return;
+ const id=player.getVideoData?.()?.video_id;if(id&&id!==decks[side].video)return;
+ clearTimeout(partyTimer);
+ const next=partyNext(decks[side].video),other=opposite(side);
+ $('partyStatus').textContent='Playing deck '+side+(next?' · Next: '+deckTitle(next):'');
+ if(next&&decks[other].video!==next&&decks[other].status!=='Playing')partyCue(other,next);
+}
+function partyBegin(side,id){
+ clearTimeout(partyTimer);
+ partySide=side;
+ useFade(side==='A'?-1:1);
+ if(decks[side].video===id&&decks[side].ready&&!decks[side].prebuffer&&decks[side].status!=='Playing'){
+  const d=decks[side];d.endHandled=true;d.armed=false;d.player.unMute();d.player.playVideo();
+ }else load(side,id,true);
+ $('partyStatus').textContent='Starting deck '+side+' · '+deckTitle(id);
+ partyTimer=setTimeout(()=>{
+  if(!partyEnabled||partySide!==side||decks[side].video!==id||decks[side].status==='Playing')return;
+  partyFailed.add(id);partyAdvance(side);
+ },12000);
+}
+function partyAdvance(side){
+ clearTimeout(partyTimer);
+ const next=partyNext(decks[side].video);
+ if(!next){partySide=null;$('partyStatus').textContent='No playable track found. Pick a track or restart the mix.';return;}
+ partyBegin(opposite(side),next);
+}
+$('partyToggle').onclick=()=>{
+ partyEnabled=!partyEnabled;
+ $('partyToggle').textContent=partyEnabled?'Auto DJ on':'Auto DJ off';
+ $('partyToggle').setAttribute('aria-pressed',String(partyEnabled));
+ if(!partyEnabled){clearTimeout(partyTimer);partySide=null;return;}
+ partyFailed.clear(); const active=sides.find(side=>decks[side].status==='Playing');
+ if(active)partyPlaying(active,decks[active].player);
+};
+$('partyStart').onclick=()=>{
+ if(locked||mode!=='host'||!crate.length)return;
+ if(!partyEnabled)$('partyToggle').click();
+ partyFailed.clear(); for(const side of sides)if(decks[side].status==='Playing')decks[side].player.pauseVideo();
+ partyBegin('A',crate[0].id);
+};
+
 const thumbUrl=id=>'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';
 function thumbImg(id,cls){const img=new Image();img.className=cls;img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.classList.add('broken');img.src=thumbUrl(id);return img;}
 function sendToDeck(side,id){if(mode==='remote'){if(canPlay)sendCommand({kind:'load',deck:side,video:id});}else if(!locked)load(side,id);}
@@ -233,7 +299,7 @@ $('fade').onchange=()=>{if(mode==='remote')flushFade();};
 $('add').onsubmit=async e=>{e.preventDefault();if(mode==='host'&&locked)return;const {ids,invalid}=idsFrom($('urls').value);if(!ids.length){$('note').textContent='Paste a valid YouTube video link.';return;}
 if(venue&&venueRole==='guest')return;
 if(mode==='remote'){if(await sendCommand({kind:'add',ids})){$('urls').value='';$('note').textContent=ids.length+' link(s) sent to laptop'+(invalid?' (some links skipped).':'.');}return;}
-const n=addIds(ids);$('note').textContent=n+' added. '+(invalid?invalid+' invalid or unsupported. ':'')+'Up to 20 links per paste; crate holds 50.';if(n)$('urls').value='';};
+const n=addIds(ids);$('note').textContent=n+' added. '+(invalid?invalid+' invalid or unsupported. ':'')+'Up to 20 links per paste; crate holds 150.';if(n)$('urls').value='';};
 $('startSession').onsubmit=async e=>{e.preventDefault();if(host)return;$('create').disabled=true;
 try{const out=await api('host',{pin:$('newPin').value});host={code:out.code,token:out.token};$('newPin').value='';ack=0;hostNote='The first paired phone manages invitations.';roomAccess(out);$('hostNote').textContent=inviteNotice(host.code);saveSession();pollHost(host);}
 catch(e){$('hostNote').textContent=e.message;}finally{$('create').disabled=false;}};
@@ -283,7 +349,7 @@ if(restored?.host){
 }else if(restored?.remote){
  remote=restored.remote;locked=!!restored.locked;selectView('remote');pollRemote(remote);
 }else{
- selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;else if(crate.length){warmYT();needTitles(crate.map(x=>x.id));}
+ selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;else if(crate.length){warmYT();}
 }
 
 }

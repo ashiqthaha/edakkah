@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import worker, {Room} from './worker.mjs';
 
 const root = fileURLToPath(new URL('./youtube/',import.meta.url));
-const assets = new Map([['/','index.html'],['/index.html','index.html'],['/deck.js','deck.js'],['/appearance.js','appearance.js'],['/rotation.js','rotation.js'],['/deck.css','deck.css']]);
+const assets = new Map([['/','index.html'],['/index.html','index.html'],['/deck.js','deck.js'],['/appearance.js','appearance.js'],['/rotation.js','rotation.js'],['/party-catalog.js','party-catalog.js'],['/deck.css','deck.css']]);
 
 export function makeServer(){
   const rooms=new Map(), limits=new Map();
