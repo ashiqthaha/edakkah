@@ -55,14 +55,17 @@ function extract(raw){try{const url=new URL(raw);if(!['https:','http:'].includes
   return id&&videoPattern.test(id)?id:null;
 }catch{return null;}}
 function idsFrom(value){const lines=value.trim().split(/\s+/).filter(Boolean), ids=[...new Set(lines.map(extract).filter(Boolean))].slice(0,20);return {ids,invalid:lines.filter(x=>!extract(x)).length};}
-function addIds(ids){let added=0;for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:'YouTube '+id});added++}}save();return added;}
+function addIds(ids){let added=0;for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:'YouTube '+id});added++}}save();if(added)warmYT();return added;}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(crate))}catch{}renderCrate($('tracks'),crate,false);$('count').textContent=crate.length+' queued'}
 function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
 function setStatus(side,msg){decks[side].status=msg;showDeckStatus(side,msg,decks[side].video);}
+function standby(el,idle){el.classList.toggle('standby',idle);el.inert=idle;}
 function updateSources(){
- for(const side of sides)$('source'+side).hidden=mode!=='host'||!decks[side].video;
- $('sources').hidden=mode!=='host'||!sides.some(side=>decks[side].video);
+ for(const side of sides)standby($('source'+side),mode!=='host'||!decks[side].video);
+ standby($('sources'),mode!=='host'||!sides.some(side=>decks[side].video));
 }
+function warmYT(){if(mode!=='host')return;launchYT();for(const side of sides)mountPlayer(side);}
+function markDecks(){for(const el of $('tracks').children)for(const side of sides)el.classList.toggle('on-'+side.toLowerCase(),el.dataset.id===(mode==='host'?decks[side].video:decks[side].remoteVideo));}
 function deckTitle(id,items=crate){return items.find(x=>x.id===id)?.name||(id?'YouTube '+id:'No track loaded');}
 function paintFade(value){const v=(Number(value)+1)*Math.PI/4,mix=document.querySelector('.mix');mix.style.setProperty('--ga',Math.cos(v).toFixed(3));mix.style.setProperty('--gb',Math.sin(v).toFixed(3));}
 function useFade(value){fade=Math.max(-1,Math.min(1,Number(value)));$('fade').value=fade;paintFade(fade);
@@ -71,13 +74,13 @@ for(const side of sides)if(decks[side].ready)decks[side].player.setVolume(volume
 function launchYT(){if(apiStarted)return;apiStarted=true;
 const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>sides.forEach(side=>setStatus(side,'YouTube could not connect. Refresh the laptop page.'));document.head.append(script);}
 window.onYouTubeIframeAPIReady=()=>{apiReady=true;for(const side of sides)mountPlayer(side);};
-function mountPlayer(side){const deck=decks[side];if(!apiReady||!deck.video||deck.player)return;deck.player=new YT.Player('player'+side,{width:'100%',height:'100%',playerVars:{playsinline:1,autoplay:0,controls:1,origin:location.origin},
-events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;setStatus(side,'Select a track from the crate.');useFade(fade);if(deck.video)load(side,deck.video);},
+function mountPlayer(side){const deck=decks[side];if(!apiReady||deck.player)return;deck.player=new YT.Player('player'+side,{width:'100%',height:'100%',playerVars:{playsinline:1,autoplay:0,controls:1,origin:location.origin},
+events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;if(!deck.video)setStatus(side,'Deck ready · load a track');useFade(fade);if(deck.video)load(side,deck.video);},
 onStateChange:e=>{const state=e.data;const map={[-1]:'Not started',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued · press Play'};if(state in map)setStatus(side,map[state]);if(state===1||state===5){useFade(fade);const meta=e.target.getVideoData?.();const row=crate.find(x=>x.id===deck.video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}},
 onAutoplayBlocked:()=>setStatus(side,'Press Play in the YouTube source player below.'),
 onError:e=>setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').')}});
 }
-function load(side,id){const deck=decks[side];deck.video=id;$('title'+side).textContent=deckTitle(id);updateSources();launchYT();mountPlayer(side);updateControls();
+function load(side,id){const deck=decks[side];deck.video=id;$('title'+side).textContent=deckTitle(id);updateSources();markDecks();launchYT();mountPlayer(side);updateControls();
 if(!deck.ready){setStatus(side,'Waiting for the YouTube player…');return}
 deck.player.cueVideoById(id);setStatus(side,'Cue requested · press Play');}
 function perform(a){if(a.kind==='fade')return useFade(a.value);
@@ -87,8 +90,8 @@ const d=decks[a.deck];if(!d?.ready||!d.video)return;
 if(a.kind==='play')d.player.playVideo();
 if(a.kind==='pause')d.player.pauseVideo();}
 function renderCrate(container,items,isRemote){container.replaceChildren();
-for(const row of items){const el=document.createElement('div');el.className='track';const title=document.createElement('span');title.textContent=row.name;
-const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):!locked&&load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}}
+for(const row of items){const el=document.createElement('div');el.className='track';el.dataset.id=row.id;const title=document.createElement('span');title.textContent=row.name;
+const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):!locked&&load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}markDecks();}
 function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status},B:{video:decks.B.video,status:decks.B.status}};}
 async function api(path,body){const res=await fetch(base+'api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4500),cache:'no-store'});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error??'Request failed'),{status:res.status});return data;}
 let hostNote='';
@@ -161,7 +164,7 @@ async function lockAction(active,kind,pin){
 $('recovery').onsubmit=e=>{e.preventDefault();const kind=e.submitter.value,pin=$('pin').value;$('pin').value='';lockAction(host??remote,kind,pin);};
 let crateVersion='',lastTouch=0,remoteOnline=false;
 function renderRemote(s){if(!s)return;
-for(const side of sides){$('title'+side).textContent=deckTitle(s[side].video,s.crate);decks[side].remoteVideo=s[side].video;showDeckStatus(side,s[side].status,s[side].video);}
+for(const side of sides){$('title'+side).textContent=deckTitle(s[side].video,s.crate);decks[side].remoteVideo=s[side].video;showDeckStatus(side,s[side].status,s[side].video);}markDecks();
 updateControls();if(Date.now()-lastTouch>650){$('fade').value=s.fade;paintFade(s.fade);}
 const version=JSON.stringify(s.crate);if(version!==crateVersion){crateVersion=version;renderCrate($('tracks'),s.crate,true);$('count').textContent=s.crate.length+' queued';}}
 async function pollRemote(active){if(remote!==active)return;try{const out=await api('state',active);if(remote!==active)return;remoteOnline=out.online;roomAccess(out);renderRemote(out.state);if(!remoteOnline)$('hostNote').textContent='Laptop disconnected. Controls unavailable.';else if(Date.now()-lastNotice>3000)$('hostNote').textContent=inviteNotice(active.code)||'Connected. Sound stays on the laptop.';}
@@ -188,9 +191,9 @@ if(restored?.host){
  host=restored.host;locked=true;ack=Number(restored.ack)||0;
  if(Number.isFinite(restored.fade))useFade(restored.fade);
  if(Array.isArray(restored.decks))sides.forEach((side,i)=>{if(videoPattern.test(restored.decks[i]??''))load(side,restored.decks[i]);});
- selectView('host');pollHost(host);
+ selectView('host');warmYT();pollHost(host);
 }else if(restored?.remote){
  remote=restored.remote;locked=!!restored.locked;selectView('remote');pollRemote(remote);
 }else{
- selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;
+ selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;else if(crate.length)warmYT();
 }

@@ -192,3 +192,9 @@ code{font-size:1.1em;letter-spacing:.1em}
  .brand small{display:none}
 }
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important}}
+
+/* Idle YouTube players boot off-screen so Load is instant */
+.standby{position:absolute!important;left:-10000px;top:0;width:320px;overflow:hidden;pointer-events:none}
+.track.on-a .load-a{background:var(--a);color:#06080b;box-shadow:0 0 12px #22c7ff88}
+.track.on-b .load-b{background:var(--b);color:#06080b;box-shadow:0 0 12px #ff3d9a88}
+.track.on-a,.track.on-b{background:#ffffff0d}
