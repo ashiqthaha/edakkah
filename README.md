@@ -1,2 +1,36 @@
-# edakkah
-Edakkah browser DJ console with YouTube decks and a paired phone remote.
+# Edakkah v0.4 — YouTube player + phone remote
+
+YouTube opens first. The laptop runs both visible YouTube players and sends sound to your amp. The phone controls the laptop via the same website. This streams the videos normally; it does not download them, strip their audio, block ads, or send a monitor feed to the phone.
+
+## Start on the Oracle VM
+
+Use Node.js 22 or newer. No dependencies, account service or database to install. On your VM, clone this repository:\n\n```sh\ngit clone https://github.com/ashiqthaha/edakkah.git\ncd edakkah\n```\n\nThen start the app:
+
+```sh
+npm test
+HOST=127.0.0.1 PORT=8787 npm start
+```
+
+Run this under an ordinary service account. For a first test, leave it running; for regular use, give it its own systemd unit. Add a dedicated HTTPS hostname in your existing reverse proxy; do not replace any existing app routes. Forward that hostname to the loopback process:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+The snippet belongs inside the new host's existing TLS server block. It is not a complete Nginx or DNS setup. Test the configuration before reloading and keep port 8787 closed to the internet. The Node server intentionally binds to loopback by default. Public HTTPS access serves the page, but a private room code is required to control a specific laptop. The code can pair only one phone; keep it private. Simply opening the address does not grant control. Pairings are in memory and reset on server restart; the crate is saved in the laptop browser on that hostname.
+
+## Party setup
+
+1. **Laptop:** Open the HTTPS address in desktop Chrome, connect the amp, and keep the screen awake and the Edakkah tab visible. Click **Pair a phone**.
+2. **Phone:** Open the same address, tap **Join laptop session**, and enter the ten-character code shown on the laptop. You can also open the website with `?remote` after the final slash.
+3. **YouTube app:** Tap **Share → Copy link**. Paste it into the same **Crate** field on either device. You can paste several links at once (up to 20 per submission). Check that they appear on both screens. This uses copy/paste, not an iPhone Share-sheet extension.
+4. **Start the set:** Load one track to each deck. On the laptop, press Play in the visible YouTube players. Start with the fader at A so the crowd hears A only; start the cued B track close to the transition, then slide toward B. When B is up, pause A and cue the next track on A. Phone Play may be blocked by the browser; use the laptop's native Play button if the deck reports that.
+5. **Soundcheck:** Test the actual tracks, both fader ends, both tracks playing, and Renoir's Premium behavior in the exact laptop browser. Not all videos allow embeds, not every signed-in browser applies Premium to embeds, and a queued link is not an offline or prebuffered file. If the phone disconnects, the audio stays on the laptop. Keep a long mix ready as a backup.
+
+To end remote access without stopping playback, click **End pairing** on the laptop. Use a new code to remove prior remotes.
+
+The older local-file mixer is retained in `dist/` as a standalone v0.3 build, separate from YouTube mode. You do not need it for this setup.

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css">
+<header><div class="brand"><span>⬢</span> EDAKKAH <small> / YOUTUBE DJ</small></div><div class="head-actions"><button id="remoteMode">Join laptop session</button></div></header>
+<main id="host">
+<form id="pair" class="deck pairing" hidden><label for="code">Code displayed on the laptop</label> <input type="text" id="code" maxlength="10" autocomplete="off" autocapitalize="characters" pattern="[A-Fa-f0-9]{10}" required> <button>Connect</button> <button id="cancelPair" type="button">Cancel</button><p id="pairNote" role="status"></p></form><section class="decks" aria-label="YouTube decks">
+<section class="deck a"><div class="eyebrow">DECK A</div><h2 id="titleA">Deck A</h2><div class="yt-frame" id="frameA"><div id="playerA"></div></div><div id="remoteDeckA" hidden><p>Video and audio are on the laptop.</p><button data-play="A">Play</button> <button data-pause="A">Pause</button></div><p id="statusA" role="status">Waiting for YouTube…</p></section>
+<section class="mix"><div class="eyebrow">CENTER MIXER</div><h2>Mix</h2><label>Crossfader <input id="fade" type="range" min="-1" max="1" value="-1" step=".01"></label><div class="ends"><span>A</span><span>B</span></div><p id="playHelp">Press Play in both visible players. Use the fader to blend their volumes.</p><button id="create">Pair a phone</button><button id="close" hidden>End pairing</button><button id="disconnect" hidden>Disconnect phone</button><output id="hostNote" role="status"></output></section>
+<section class="deck b"><div class="eyebrow">DECK B</div><h2 id="titleB">Deck B</h2><div class="yt-frame" id="frameB"><div id="playerB"></div></div><div id="remoteDeckB" hidden><p>Video and audio are on the laptop.</p><button data-play="B">Play</button> <button data-pause="B">Pause</button></div><p id="statusB" role="status">Waiting for YouTube…</p></section>
+</section>
+<aside class="library"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
+<form id="add"><label for="urls">Paste YouTube links, one per line</label><textarea id="urls" rows="5" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button>Add to crate</button></form><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><div id="tracks"></div></aside>
+</main>
+<script src="deck.js"></script>
+</html>
