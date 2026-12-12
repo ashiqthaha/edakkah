@@ -258,3 +258,12 @@ code{font-size:1.1em;letter-spacing:.1em}
  @keyframes sheet{from{opacity:0;transform:translateY(40px)}}
 }
 img.broken{content:linear-gradient(135deg,#1d2029,#0f1116)}
+
+/* Venue mode */
+body:has(#venuePanel:not([hidden])) .session{display:none}
+.library:has(#libMain[hidden]){grid-template-columns:minmax(0,1fr)}
+.jog-art.broken{visibility:hidden}
+#venuePanel{align-items:center}
+#venuePanel #venueStatus{margin:0;font:700 .78rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--go)}
+#venueRequests{border-top:1px solid var(--border);margin:.8rem 0;padding:.45rem 12px 0}
+#requestRows a{color:var(--a)}

@@ -72,7 +72,7 @@ async function pumpTitles(){if(titleBusy||!titleQueue.size)return;titleBusy=true
    if(changed){save();if(mode==='host')for(const side of sides)if(decks[side].video)$('title'+side).textContent=deckTitle(decks[side].video);if(picker.side)renderPicker();}}}
  catch{}finally{titleBusy=false;pumpTitles();}}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(crate))}catch{}renderCrate($('tracks'),crate,false);$('count').textContent=crate.length+' queued'}
-function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;const art=$('art'+side);if(video&&art.dataset.id!==video){art.dataset.id=video;art.referrerPolicy='no-referrer';art.src=thumbUrl(video);}art.hidden=!video;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
+function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;const art=$('art'+side);if(video&&art.dataset.id!==video){art.dataset.id=video;art.classList.remove('broken');art.onerror=()=>art.classList.add('broken');art.referrerPolicy='no-referrer';art.src=thumbUrl(video);}art.hidden=!video;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
 function setStatus(side,msg){decks[side].status=msg;showDeckStatus(side,msg,decks[side].video);}
 function standby(el,idle){el.classList.toggle('standby',idle);el.inert=idle;}
 function updateSources(){
@@ -321,7 +321,7 @@ function renderVenueRequests(items=[]){
   const link=document.createElement('a');link.href='https://www.youtube.com/watch?v='+item.video;link.target='_blank';link.rel='noopener noreferrer';link.textContent='YouTube '+item.video;
   const actions=document.createElement('div');
   for(const accept of [true,false]){
-   const b=document.createElement('button');b.type='button';b.textContent=accept?'Add to crate':'Dismiss';b.onclick=async()=>{try{await api('venue/moderate',{id:item.id,accept});}catch(e){$('note').textContent=e.message;}};actions.append(b);
+   const b=document.createElement('button');b.type='button';b.className=accept?'btn-go':'btn-danger';b.textContent=accept?'Add to crate':'Dismiss';b.onclick=async()=>{try{await api('venue/moderate',{id:item.id,accept});}catch(e){$('note').textContent=e.message;}};actions.append(b);
   }
   row.append(link,actions);rows.append(row);
  }
