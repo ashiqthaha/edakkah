@@ -1,4 +1,5 @@
 'use strict';
+import {nextCrateVideo} from './rotation.js';
 const $=id=>document.getElementById(id);
 const sides=['A','B'];
 const decks=Object.fromEntries(sides.map(side=>[side,{player:null,ready:false,video:'',status:'Select a track from the crate.'}]));
@@ -11,6 +12,8 @@ let locked=false,inviteUntil=0,remoteCount=0,bootstrapping=true,admin=false,canP
 let venue=false,venueRole='guest',venueOnline=false,venueRequestsVersion='',venueEpoch=0,venueLockBusy=false;
 let rosterVersion='',cueVersion='';
 const MAX_REMOTES=4;
+const picker={side:null,rows:[],active:-1};
+let remoteCrate=[];
 const SESSION='edakkah-active-session-v1';
 function saveSession(){try{if(host||remote)sessionStorage.setItem(SESSION,JSON.stringify({host,remote,ack,locked,fade,decks:sides.map(side=>decks[side].video)}));else sessionStorage.removeItem(SESSION);}catch{}}
 function roomAccess(data){
@@ -37,6 +40,7 @@ $('tracks').inert=localLock;
   const side=b.dataset.play||b.dataset.pause;
   b.disabled=joined?(!canPlay||!remoteOnline||!decks[side].remoteVideo):(localLock||!decks[side].ready||!decks[side].video);
  }
+ for(const side of sides){const b=$('pickBtn'+side);b.disabled=!canPick();if(b.disabled&&picker.side===side)closePicker(false);}
  $('adminPanel').hidden=!joined||!admin;
  $('myCues').hidden=!joined||!$('cueList').childElementCount;
 $('startSession').hidden=joined||!!host;
@@ -57,14 +61,26 @@ function extract(raw){try{const url=new URL(raw);if(!['https:','http:'].includes
   return id&&videoPattern.test(id)?id:null;
 }catch{return null;}}
 function idsFrom(value){const lines=value.trim().split(/\s+/).filter(Boolean), ids=[...new Set(lines.map(extract).filter(Boolean))].slice(0,20);return {ids,invalid:lines.filter(x=>!extract(x)).length};}
-function addIds(ids){let added=0;for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:'YouTube '+id});added++}}save();return added;}
+function addIds(ids){const added=[];for(const id of ids){if(crate.length>=50)break;if(!crate.some(x=>x.id===id)){crate.push({id,name:fallbackName(id)});added.push(id)}}save();if(added.length){warmYT();needTitles(added);}return added.length;}
+/* Real titles: the laptop asks the server, which looks them up on YouTube (oEmbed). */
+const fallbackName=id=>'YouTube '+id,titleQueue=new Set();let titleBusy=false;
+function needTitles(ids){if(mode!=='host')return;for(const id of ids)if(crate.some(x=>x.id===id&&x.name===fallbackName(id)))titleQueue.add(id);pumpTitles();}
+async function pumpTitles(){if(titleBusy||!titleQueue.size)return;titleBusy=true;const batch=[...titleQueue].slice(0,20);batch.forEach(id=>titleQueue.delete(id));
+ try{const res=await fetch(base+'api/titles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:batch}),signal:AbortSignal.timeout(10000),cache:'no-store'});
+  if(res.ok){const {titles}=await res.json();let changed=false;
+   for(const row of crate){const t=titles?.[row.id];if(typeof t==='string'&&t&&row.name===fallbackName(row.id)){row.name=t.slice(0,120);changed=true;}}
+   if(changed){save();if(mode==='host')for(const side of sides)if(decks[side].video)$('title'+side).textContent=deckTitle(decks[side].video);if(picker.side)renderPicker();}}}
+ catch{}finally{titleBusy=false;pumpTitles();}}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(crate))}catch{}renderCrate($('tracks'),crate,false);$('count').textContent=crate.length+' queued'}
-function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
+function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;const art=$('art'+side);if(video&&art.dataset.id!==video){art.dataset.id=video;art.referrerPolicy='no-referrer';art.src=thumbUrl(video);}art.hidden=!video;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
 function setStatus(side,msg){decks[side].status=msg;showDeckStatus(side,msg,decks[side].video);}
+function standby(el,idle){el.classList.toggle('standby',idle);el.inert=idle;}
 function updateSources(){
- for(const side of sides)$('source'+side).hidden=mode!=='host'||!decks[side].video;
- $('sources').hidden=mode!=='host'||!sides.some(side=>decks[side].video);
+ for(const side of sides)standby($('source'+side),mode!=='host'||!decks[side].video);
+ standby($('sources'),mode!=='host'||!sides.some(side=>decks[side].video));
 }
+function warmYT(){if(mode!=='host')return;launchYT();for(const side of sides)mountPlayer(side);}
+function markDecks(){for(const el of $('tracks').children)for(const side of sides)el.classList.toggle('on-'+side.toLowerCase(),el.dataset.id===(mode==='host'?decks[side].video:decks[side].remoteVideo));}
 function deckTitle(id,items=crate){return items.find(x=>x.id===id)?.name||(id?'YouTube '+id:'No track loaded');}
 function paintFade(value){const v=(Number(value)+1)*Math.PI/4,mix=document.querySelector('.mix');mix.style.setProperty('--ga',Math.cos(v).toFixed(3));mix.style.setProperty('--gb',Math.sin(v).toFixed(3));}
 function useFade(value){fade=Math.max(-1,Math.min(1,Number(value)));$('fade').value=fade;paintFade(fade);
@@ -73,24 +89,87 @@ for(const side of sides)if(decks[side].ready)decks[side].player.setVolume(volume
 function launchYT(){if(apiStarted)return;apiStarted=true;
 const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>sides.forEach(side=>setStatus(side,'YouTube could not connect. Refresh the laptop page.'));document.head.append(script);}
 window.onYouTubeIframeAPIReady=()=>{apiReady=true;for(const side of sides)mountPlayer(side);};
-function mountPlayer(side){const deck=decks[side];if(!apiReady||!deck.video||deck.player)return;deck.player=new YT.Player('player'+side,{width:'100%',height:'100%',playerVars:{playsinline:1,autoplay:0,controls:1,origin:location.origin},
-events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;setStatus(side,'Select a track from the crate.');useFade(fade);if(deck.video)load(side,deck.video);},
-onStateChange:e=>{const state=e.data;const map={[-1]:'Not started',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued · press Play'};if(state in map)setStatus(side,map[state]);if(state===1||state===5){useFade(fade);const meta=e.target.getVideoData?.();const row=crate.find(x=>x.id===deck.video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}},
-onAutoplayBlocked:()=>setStatus(side,'Press Play in the YouTube source player below.'),
-onError:e=>setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').')}});
+function mountPlayer(side){const deck=decks[side];if(!apiReady||deck.player)return;deck.player=new YT.Player('player'+side,{width:'100%',height:'100%',playerVars:{playsinline:1,autoplay:0,controls:1,origin:location.origin},
+events:{onReady:e=>{deck.ready=true;e.target.getIframe().title='YouTube deck '+side;if(!deck.video)setStatus(side,'Deck ready · load a track');useFade(fade);if(deck.video)load(side,deck.video);},
+onStateChange:e=>{const state=e.data;if(state===1||state===5)syncTitle(side,e.target);
+ if(deck.prebuffer){if(state===1){e.target.pauseVideo();e.target.seekTo(0,true);}else if(state===2)endBuffer(side,true);else if(state===0)endBuffer(side,false);return;}
+ if(state===1){deck.armed=false;deck.endHandled=false;}
+ if(state===0&&!deck.endHandled&&deck.video){
+  const ended=e.target.getVideoData?.()?.video_id;
+  if(ended&&ended!==deck.video)return;
+  deck.endHandled=true;
+  const next=nextCrateVideo(crate,deck.video,decks[side==='A'?'B':'A'].video);
+  if(next){load(side,next,true);return;}
+ }
+ if(deck.armed&&(state===2||state===3))return setStatus(side,READY);
+ const map={[-1]:'Not started',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued · press Play'};if(state in map)setStatus(side,map[state]);if(state===1||state===5)useFade(fade);},
+onAutoplayBlocked:()=>{if(deck.prebuffer)return endBuffer(side,false);setStatus(side,'Press Play in the YouTube source player below.');},
+onError:e=>{if(deck.prebuffer){deck.prebuffer=false;clearTimeout(deck.bufTimer);e.target.unMute();}deck.armed=false;setStatus(side,[101,150].includes(e.data)?'Embedding blocked by the video owner. Try another link.':e.data===153?'YouTube rejected the site referrer. Open this over HTTPS.':'YouTube cannot play this video ('+e.data+').');}}});
 }
-function load(side,id){const deck=decks[side];deck.video=id;$('title'+side).textContent=deckTitle(id);updateSources();launchYT();mountPlayer(side);updateControls();
+function load(side,id,continuous=false){const deck=decks[side];deck.video=id;deck.endHandled=true;$('title'+side).textContent=deckTitle(id);updateSources();markDecks();launchYT();mountPlayer(side);updateControls();
 if(!deck.ready){setStatus(side,'Waiting for the YouTube player…');return}
-deck.player.cueVideoById(id);setStatus(side,'Cue requested · press Play');}
+if(continuous){
+ clearTimeout(deck.bufTimer);deck.prebuffer=false;deck.armed=false;
+ deck.player.unMute();useFade(fade);
+ setStatus(side,'Starting next track…');deck.player.loadVideoById({videoId:id,startSeconds:0});return;
+}
+prebuffer(side,id);}
+/* Pre-buffer: start the track muted, stop on its first frame, rewind and unmute, so Play is instant. */
+const READY='Ready · press Play';
+function prebuffer(side,id){const d=decks[side];clearTimeout(d.bufTimer);d.armed=false;d.prebuffer=true;d.player.mute();d.player.loadVideoById({videoId:id,startSeconds:0});setStatus(side,'Pre-buffering…');
+ d.bufTimer=setTimeout(()=>{if(!d.prebuffer)return;d.player.pauseVideo();d.player.seekTo(0,true);endBuffer(side,false);},15000);}
+function endBuffer(side,ok){const d=decks[side];if(!d.prebuffer)return;d.prebuffer=false;clearTimeout(d.bufTimer);d.player.unMute();useFade(fade);d.armed=ok;setStatus(side,ok?READY:'Cued · press Play');}
+function syncTitle(side,p){const meta=p.getVideoData?.(),row=crate.find(x=>x.id===decks[side].video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}
 function perform(a){if(a.kind==='fade')return useFade(a.value);
 if(a.kind==='add')return addIds(a.ids);
 if(a.kind==='load'){addIds([a.video]);return load(a.deck,a.video)}
 const d=decks[a.deck];if(!d?.ready||!d.video)return;
-if(a.kind==='play')d.player.playVideo();
-if(a.kind==='pause')d.player.pauseVideo();}
+if(a.kind==='play'){if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
+if(a.kind==='pause'){d.armed=false;d.player.pauseVideo();}}
+const thumbUrl=id=>'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';
+function thumbImg(id,cls){const img=new Image();img.className=cls;img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.classList.add('broken');img.src=thumbUrl(id);return img;}
+function sendToDeck(side,id){if(mode==='remote'){if(canPlay)sendCommand({kind:'load',deck:side,video:id});}else if(!locked)load(side,id);}
 function renderCrate(container,items,isRemote){container.replaceChildren();
-for(const row of items){const el=document.createElement('div');el.className='track';const title=document.createElement('span');title.textContent=row.name;
-const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.onclick=()=>isRemote?sendCommand({kind:'load',deck:side,video:row.id}):!locked&&load(side,row.id);actions.append(button);}el.append(title,actions);container.append(el);}}
+items.forEach((row,i)=>{const el=document.createElement('div');el.className='track';el.dataset.id=row.id;
+const num=document.createElement('small');num.className='num';num.textContent=String(i+1).padStart(2,'0');
+const title=document.createElement('span');title.textContent=row.name;
+const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.setAttribute('aria-label','Load '+row.name+' on deck '+side);button.onclick=()=>sendToDeck(side,row.id);actions.append(button);}
+el.append(num,thumbImg(row.id,'thumb'),title,actions);container.append(el);});markDecks();}
+/* Track picker: a dropdown opened from the jog centre */
+function canPick(){return venue?(venueRole==='laptop'?!locked:venueRole==='remote'&&venueOnline):mode==='remote'?canPlay&&remoteOnline:!locked;}
+function onDeck(side){return mode==='remote'?decks[side].remoteVideo:decks[side].video;}
+function pickerRows(side){const items=mode==='remote'?remoteCrate:crate,start=items.findIndex(x=>x.id===onDeck(side))+1,q=$('pickerSearch').value.trim().toLowerCase();
+ return items.map((_,i)=>items[(start+i)%items.length]).map(row=>({row,num:items.indexOf(row)+1,on:sides.find(s=>onDeck(s)===row.id)}))
+  .filter(x=>!q||x.row.name.toLowerCase().includes(q)||x.row.id.toLowerCase().includes(q)).sort((a,b)=>!!a.on-!!b.on);}
+function renderPicker(){const list=$('pickerList'),searching=!!$('pickerSearch').value.trim();list.replaceChildren();picker.rows=pickerRows(picker.side);
+ if(!picker.rows[picker.active]||picker.rows[picker.active].on)picker.active=picker.rows.findIndex(x=>!x.on);
+ picker.rows.forEach((x,i)=>{const li=document.createElement('li');li.id='pk'+i;li.className='pk-row';li.setAttribute('role','option');if(x.on)li.setAttribute('aria-disabled','true');
+  const meta=document.createElement('div');meta.className='pk-meta';const t=document.createElement('strong');t.textContent=x.row.name;const sub=document.createElement('small');sub.textContent='#'+String(x.num).padStart(2,'0');meta.append(t,sub);
+  const tag=document.createElement('span');tag.className='pk-tag';
+  if(x.on){tag.textContent='ON '+x.on;tag.classList.add('on-'+x.on.toLowerCase());}else if(!searching&&i===0){tag.textContent='UP NEXT';tag.classList.add('next');}else{tag.textContent='LOAD ▸';tag.classList.add('go');}
+  li.append(thumbImg(x.row.id,'pk-thumb'),meta,tag);li.onclick=()=>choosePick(i);li.onpointermove=()=>{if(!x.on&&picker.active!==i){picker.active=i;syncActive(false);}};list.append(li);});
+ if(!picker.rows.length){const li=document.createElement('li');li.className='pk-empty';li.textContent='No crate tracks match.';list.append(li);}
+ syncActive(true);}
+function syncActive(scroll){const input=$('pickerSearch');for(const li of $('pickerList').children)if(li.id)li.setAttribute('aria-selected',String(li.id==='pk'+picker.active));
+ if(picker.active<0)return input.removeAttribute('aria-activedescendant');input.setAttribute('aria-activedescendant','pk'+picker.active);if(scroll)$('pk'+picker.active).scrollIntoView({block:'nearest'});}
+function movePick(step){const n=picker.rows.length;let i=picker.active<0?(step>0?-1:0):picker.active;for(let k=0;k<n;k++){i=(i+step+n)%n;if(!picker.rows[i].on){picker.active=i;return syncActive(true);}}}
+function choosePick(i){const x=picker.rows[i],side=picker.side;if(!x||x.on)return;closePicker(true);sendToDeck(side,x.row.id);}
+function openPicker(side){if(!canPick())return;
+ if(!(mode==='remote'?remoteCrate:crate).length){$('note').textContent='Add YouTube links to the crate first.';if(!$('urls').disabled)$('urls').focus();return;}
+ if(picker.side)closePicker(false);
+ const el=$('picker'),jog=$('jog'+side);jog.closest('.deck').append(el);el.style.setProperty('--top',(jog.offsetTop-6)+'px');
+ picker.side=side;picker.active=-1;$('pickerSearch').value='';$('pickerDeck').textContent='DECK '+side;renderPicker();
+ el.hidden=false;jog.classList.add('picking');$('pickBtn'+side).setAttribute('aria-expanded','true');
+ (matchMedia('(pointer:fine)').matches?$('pickerSearch'):el).focus({preventScroll:true});}
+function closePicker(focusBtn){const side=picker.side;if(!side)return;picker.side=null;$('picker').hidden=true;$('jog'+side).classList.remove('picking');
+ const b=$('pickBtn'+side);b.setAttribute('aria-expanded','false');if(focusBtn)b.focus();}
+for(const side of sides)$('pickBtn'+side).onclick=()=>picker.side===side?closePicker(true):openPicker(side);
+$('pickerClose').onclick=()=>closePicker(true);
+$('pickerSearch').oninput=()=>{picker.active=-1;renderPicker();};
+$('picker').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();movePick(e.key==='ArrowDown'?1:-1);}
+ else if(e.key==='Enter'&&(e.target.id==='pickerSearch'||e.target.id==='picker')){e.preventDefault();choosePick(picker.active);}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&picker.side)closePicker(true);});
+document.addEventListener('pointerdown',e=>{if(picker.side&&!$('picker').contains(e.target)&&!$('pickBtn'+picker.side).contains(e.target))closePicker(false);});
 function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status},B:{video:decks.B.video,status:decks.B.status}};}
 async function api(path,body){const res=await fetch(base+'api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4500),cache:'no-store'});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error??'Request failed'),{status:res.status});return data;}
 let hostNote='';
@@ -166,8 +245,8 @@ async function lockAction(active,kind,pin){
 }
 $('recovery').onsubmit=e=>{e.preventDefault();const kind=e.submitter.value,pin=$('pin').value;$('pin').value='';lockAction(host??remote,kind,pin);};
 let crateVersion='',lastTouch=0,remoteOnline=false;
-function renderRemote(s){if(!s)return;
-for(const side of sides){$('title'+side).textContent=s[side].title||deckTitle(s[side].video,s.crate);decks[side].remoteVideo=s[side].video;showDeckStatus(side,s[side].status,s[side].video);}
+function renderRemote(s){if(!s)return;remoteCrate=Array.isArray(s.crate)?s.crate:[];
+for(const side of sides){$('title'+side).textContent=s[side].title||deckTitle(s[side].video,remoteCrate);decks[side].remoteVideo=s[side].video;showDeckStatus(side,s[side].status,s[side].video);}markDecks();
 updateControls();if(Date.now()-lastTouch>650){$('fade').value=s.fade;paintFade(s.fade);}
 const version=JSON.stringify(s.crate);if(version!==crateVersion){crateVersion=version;renderCrate($('tracks'),s.crate,true);$('count').textContent=s.crate.length+' queued';}}
 async function pollRemote(active){if(remote!==active)return;try{const out=await api('state',active);if(remote!==active)return;remoteOnline=out.online;roomAccess(out);renderRemote(out.state);if(!remoteOnline)$('hostNote').textContent='Laptop disconnected. Controls unavailable.';else if(Date.now()-lastNotice>3000)$('hostNote').textContent=inviteNotice(active.code)||'Connected. Sound stays on the laptop.';}
@@ -200,11 +279,11 @@ if(restored?.host){
  host=restored.host;locked=true;ack=Number(restored.ack)||0;
  if(Number.isFinite(restored.fade))useFade(restored.fade);
  if(Array.isArray(restored.decks))sides.forEach((side,i)=>{if(videoPattern.test(restored.decks[i]??''))load(side,restored.decks[i]);});
- selectView('host');pollHost(host);
+ selectView('host');warmYT();needTitles(crate.map(x=>x.id));pollHost(host);
 }else if(restored?.remote){
  remote=restored.remote;locked=!!restored.locked;selectView('remote');pollRemote(remote);
 }else{
- selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;
+ selectView('host');if(new URLSearchParams(location.search).has('remote'))$('pair').hidden=false;else if(crate.length){warmYT();needTitles(crate.map(x=>x.id));}
 }
 
 }
@@ -215,7 +294,7 @@ function updateVenueControls(){
  for(const id of ['pair','startSession','recovery','close','disconnect','remoteMode','adminPanel','myCues'])$(id).hidden=true;
  $('fade').disabled=!play;
  $('urls').disabled=$('addButton').disabled=localLock||(!local&&!venueOnline);
- $('tracks').hidden=guest;
+ $('libMain').hidden=guest;
  $('tracks').inert=!play;
  $('venueRequests').hidden=guest;
  $('requestRows').inert=localLock||(!local&&!venueOnline);
@@ -230,6 +309,7 @@ function updateVenueControls(){
    const side=b.dataset.play||b.dataset.pause;
    b.disabled=!play||!(local?decks[side].ready&&decks[side].video:decks[side].remoteVideo);
  }
+ for(const side of sides){const b=$('pickBtn'+side);b.disabled=!canPick();if(b.disabled&&picker.side===side)closePicker(false);}
  $('playHelp').textContent=local?'Load tracks and blend with the crossfader.':controller?'Audio plays on the registered laptop.':'Live deck view. Audio stays at the venue.';
 }
 function renderVenueRequests(items=[]){
@@ -302,7 +382,8 @@ $('venueSetup').onsubmit=async e=>{
   if(!out.enabled){startLegacy();return;}
   venue=true;
   if(out.role==='laptop')save();
-  showVenue(out);venuePoll(++venueEpoch);
+  showVenue(out);if(out.role==='laptop'&&crate.length){warmYT();needTitles(crate.map(x=>x.id));}
+  venuePoll(++venueEpoch);
  }catch{$('venuePanel').hidden=false;$('venueStatus').textContent='Could not connect to Edakkah. Refresh to retry.';return;}
  finally{document.querySelector('#host').inert=false;}
 })();

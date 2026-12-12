@@ -82,3 +82,23 @@ test('Cloudflare room: admin, handoff, private cue, four-phone cap and revoke',a
   assert.equal((await send('close',h)).status,200);
   assert.equal((await send('state',r)).status,404);
 });
+
+test('titles: oEmbed lookup, validation, cache and failures',async()=>{
+  const {send}=runtime();
+  const real=globalThis.fetch,calls=[];
+  globalThis.fetch=async(url)=>{calls.push(url);const id=decodeURIComponent(new URL(url).searchParams.get('url')).split('v=')[1];
+    if(new URL(url).hostname!=='www.youtube.com')throw Error('unexpected host');
+    if(id==='privateVid0')return new Response('Unauthorized',{status:401});
+    return Response.json({title:'Song \u0007'+id,author_name:'Artist'});};
+  try{
+    assert.equal((await send('titles',{ids:['bad']})).status,400);
+    assert.equal((await send('titles',{ids:Array.from({length:21},(_,i)=>'abcdefghi'+String(i).padStart(2,'0'))})).status,400);
+    const r=await send('titles',{ids:['M7lc1UVf-VE','privateVid0','M7lc1UVf-VE']});
+    assert.equal(r.status,200);
+    assert.deepEqual(r.titles,{'M7lc1UVf-VE':'Song  M7lc1UVf-VE'});
+    assert.equal(calls.length,2);
+    await send('titles',{ids:['M7lc1UVf-VE']});
+    assert.equal(calls.length,2,'second lookup is served from cache');
+    assert.equal((await send('titles',{ids:['M7lc1UVf-VE']},{origin:'https://other.example'})).status,403);
+  }finally{globalThis.fetch=real;}
+});
