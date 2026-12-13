@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=pilot1">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0c10"><title>Edakkah · YouTube DJ</title><link rel="stylesheet" href="deck.css?v=lan-layout1">
 <script src="appearance.js?v=2"></script>
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>EDAKKAH <small>YOUTUBE DJ</small></div><nav class="studio-nav" aria-label="Studio panels"><a href="#console"><span aria-hidden="true">▦</span> Console</a><a href="#studio-mixer"><span aria-hidden="true">≡</span> Mixer</a><a href="#studio-crate"><span aria-hidden="true">▤</span> Crate</a></nav><div class="head-actions"><label class="skin-control">Skin <select id="deckSkin"><option value="classic">Classic</option><option value="studio">Studio</option><option value="rock">Rock ’n’ Roll</option></select></label><button id="remoteMode" class="btn-outline">Join laptop session</button></div></header>
 <main id="host">
@@ -49,8 +49,8 @@
  <div class="transport"><button class="pause" data-pause="B" aria-label="Pause deck B"><span class="ico">❚❚</span><span class="lbl">Pause</span></button><button class="play" data-play="B" aria-label="Play deck B"><span class="ico">▶︎</span><span class="lbl">Play</span></button></div>
 </section>
 </section>
-<aside class="library" id="studio-crate" aria-label="Crate"><div id="partyControls" class="session"><button id="partyStart" class="btn-primary" type="button" disabled>Start film mix</button> <button id="partyToggle" class="btn-outline" type="button" aria-pressed="true">Auto DJ on</button><p id="partyStatus" role="status">42 film remixes included. Start on this laptop.</p></div>
-<div class="lib-side"><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
+<aside class="library" id="studio-crate" aria-label="Crate">
+<div class="lib-side"><div id="partyControls" class="session"><button id="partyStart" class="btn-primary" type="button" disabled>Start film mix</button> <button id="partyToggle" class="btn-outline" type="button" aria-pressed="true">Auto DJ on</button><p id="partyStatus" role="status">42 film remixes included. Start on this laptop.</p></div><div class="eyebrow">YOUTUBE TRACKS</div><h2>Crate <span id="count">0 queued</span></h2>
 <form id="add"><label for="urls" id="urlLabel">Paste YouTube links, one per line</label><textarea id="urls" rows="4" maxlength="10000" required placeholder="https://www.youtube.com/watch?v=…"></textarea><button id="addButton" class="btn-primary">Add to crate</button></form><button id="clearAdded" class="btn-outline" type="button" hidden>Clear added songs</button><p id="note" role="status">Queue five or more links before starting. Queued does not mean buffered.</p><section id="adminPanel" hidden><h3>Session admin</h3><p>Choose one phone to control playback. Other phones can queue songs.</p><div id="devices"></div><form id="cueForm"><label for="cueTo">Send a private cue to</label><select id="cueTo" required></select><label for="cueNote">Cue note</label><input id="cueNote" type="text" maxlength="160"><label for="cueUrl">YouTube link (optional)</label><input id="cueUrl" type="text" maxlength="500"><button class="btn-primary">Send cue</button></form><output id="adminStatus" role="status"></output></section><section id="myCues" hidden><h3>My cues</h3><div id="cueList"></div></section></div>
 <div id="libMain" class="lib-main">
 <div class="crate-heading"><span aria-hidden="true">▤</span> Track browser <span class="panel-index">YOUTUBE</span></div>
@@ -83,5 +83,5 @@
 <section id="sourceB" class="standby" inert><h3>Deck B source</h3><div class="yt-frame" id="frameB"><div id="playerB"></div></div></section>
 </div></section>
 </main>
-<script type="module" src="deck.js?v=lan-film2"></script>
+<script type="module" src="deck.js?v=lan-film3"></script>
 </html>

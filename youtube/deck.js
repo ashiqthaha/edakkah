@@ -215,7 +215,7 @@ function sendToDeck(side,id){if(mode==='remote'){if(canPlay)sendCommand({kind:'l
 function renderCrate(container,items,isRemote){container.replaceChildren();
 items.forEach((row,i)=>{const el=document.createElement('div');el.className='track';el.dataset.id=row.id;
 const num=document.createElement('small');num.className='num';num.textContent=String(i+1).padStart(2,'0');
-const title=document.createElement('span');title.textContent=row.name;
+const title=document.createElement('span');title.textContent=row.name;title.title=row.name;
 const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.setAttribute('aria-label','Load '+row.name+' on deck '+side);button.onclick=()=>sendToDeck(side,row.id);actions.append(button);}
 el.append(num,thumbImg(row.id,'thumb'),title,actions);container.append(el);});markDecks();}
 /* Track picker: a dropdown opened from the jog centre */
