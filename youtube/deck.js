@@ -147,7 +147,7 @@ if(a.kind==='add')return addIds(a.ids);
 if(a.kind==='clear-added')return clearAdded();
 if(a.kind==='load'){addIds([a.video]);return load(a.deck,a.video)}
 const d=decks[a.deck];if(!d?.ready||!d.video)return;
-if(a.kind==='play'){if(partyEnabled){partyFailed.clear();partySide=a.deck;useFade(a.deck==='A'?-1:1);}if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
+if(a.kind==='play'){if(partyEnabled){clearTimeout(partyTimer);partyFailed.clear();partySide=a.deck;}if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
 if(a.kind==='pause'){if(partySide===a.deck){clearTimeout(partyTimer);partySide=null;}d.armed=false;d.player.pauseVideo();}}
 let partyEnabled=true, partySide=null, partyTimer=null;
 const partyFailed=new Set();
@@ -212,12 +212,12 @@ $('partyStart').onclick=()=>{
 const thumbUrl=id=>'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';
 function thumbImg(id,cls){const img=new Image();img.className=cls;img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.classList.add('broken');img.src=thumbUrl(id);return img;}
 function sendToDeck(side,id){if(mode==='remote'){if(canPlay)sendCommand({kind:'load',deck:side,video:id});}else if(!locked)load(side,id);}
-function renderCrate(container,items,isRemote){container.replaceChildren();
+function renderCrate(container,items,isRemote){const scroll=container.scrollTop;container.replaceChildren();
 items.forEach((row,i)=>{const el=document.createElement('div');el.className='track';el.dataset.id=row.id;
 const num=document.createElement('small');num.className='num';num.textContent=String(i+1).padStart(2,'0');
 const title=document.createElement('span');title.textContent=row.name;title.title=row.name;
 const actions=document.createElement('div');for(const side of sides){const button=document.createElement('button');button.textContent='Load '+side;button.className='load-'+side.toLowerCase();button.disabled=isRemote&&!canPlay;button.setAttribute('aria-label','Load '+row.name+' on deck '+side);button.onclick=()=>sendToDeck(side,row.id);actions.append(button);}
-el.append(num,thumbImg(row.id,'thumb'),title,actions);container.append(el);});markDecks();}
+el.append(num,thumbImg(row.id,'thumb'),title,actions);container.append(el);});markDecks();container.scrollTop=scroll;}
 /* Track picker: a dropdown opened from the jog centre */
 function canPick(){return venue?(venueRole==='laptop'?!locked:venueRole==='remote'&&venueOnline):mode==='remote'?canPlay&&remoteOnline:!locked;}
 function onDeck(side){return mode==='remote'?decks[side].remoteVideo:decks[side].video;}
