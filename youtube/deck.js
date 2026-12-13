@@ -20,7 +20,7 @@ let rosterVersion='',cueVersion='';
 let guestTicket='',guestBusy=false,guestSent=false,dedicationVersion='',extrasVersion='',experienceSent=false,experienceBusy=false;
 const MAX_REMOTES=4;
 const picker={side:null,rows:[],active:-1};
-let remoteCrate=[];
+let remoteCrate=[],clearBusy=false;
 const SESSION='edakkah-active-film-session-v1';
 function saveSession(){try{if(host||remote)sessionStorage.setItem(SESSION,JSON.stringify({host,remote,ack,locked,fade,decks:sides.map(side=>decks[side].video)}));else sessionStorage.removeItem(SESSION);}catch{}}
 function roomAccess(data){
@@ -38,6 +38,9 @@ function roomAccess(data){
 function updateControls(){
  if(venue)return updateVenueControls();
 const joined=mode==='remote', localLock=mode==='host'&&locked;
+const clearButton=$('clearAdded');
+clearButton.hidden=joined?!canPlay:localLock;
+clearButton.disabled=clearBusy||(joined&&!remoteOnline)||!(joined?remoteCrate:crate).some(row=>!catalogIds.has(row.id));
 $('partyControls').hidden=joined;
 $('partyStart').disabled=localLock||!decks.A.ready||!decks.B.ready;
 $('partyToggle').disabled=localLock;
@@ -81,7 +84,17 @@ async function pumpTitles(){if(titleBusy||!titleQueue.size)return;titleBusy=true
    for(const row of crate){const t=titles?.[row.id];if(typeof t==='string'&&t&&row.name===fallbackName(row.id)){row.name=t.slice(0,120);changed=true;}}
    if(changed){save();if(mode==='host')for(const side of sides)if(decks[side].video)$('title'+side).textContent=deckTitle(decks[side].video);if(picker.side)renderPicker();}}}
  catch{}finally{titleBusy=false;pumpTitles();}}
-function save(){try{localStorage.setItem(storeKey,JSON.stringify(crate))}catch{}renderCrate($('tracks'),crate,false);$('count').textContent=crate.length+' queued'}
+function save(){try{localStorage.setItem(storeKey,JSON.stringify(crate))}catch{}renderCrate($('tracks'),crate,false);$('count').textContent=crate.length+' queued';updateControls();}
+function clearAdded(){
+ const before=crate.length;
+ crate=crate.filter(row=>catalogIds.has(row.id));
+ if(before!==crate.length){
+  save();
+  for(const id of titleQueue)if(!catalogIds.has(id))titleQueue.delete(id);
+  if(picker.side)renderPicker();
+ }
+ $('note').textContent=(before-crate.length)+' added song(s) cleared. Currently loaded decks are unchanged.';
+}
 function showDeckStatus(side,msg,video){$('status'+side).textContent=msg;const art=$('art'+side);if(video&&art.dataset.id!==video){art.dataset.id=video;art.classList.remove('broken');art.onerror=()=>art.classList.add('broken');art.referrerPolicy='no-referrer';art.src=thumbUrl(video);}art.hidden=!video;$('jog'+side).classList.toggle('playing',!!video&&msg==='Playing');$('jog'+side).classList.toggle('loaded',!!video);}
 function setStatus(side,msg){decks[side].status=msg;showDeckStatus(side,msg,decks[side].video);}
 function standby(el,idle){el.classList.toggle('standby',idle);el.inert=idle;}
@@ -131,6 +144,7 @@ function endBuffer(side,ok){const d=decks[side];if(!d.prebuffer)return;d.prebuff
 function syncTitle(side,p){const meta=p.getVideoData?.(),row=crate.find(x=>x.id===decks[side].video);if(row&&meta?.video_id===row.id&&meta.title&&row.name!==meta.title){row.name=meta.title.slice(0,120);$('title'+side).textContent=row.name;save();}}
 function perform(a){if(a.kind==='voice'){if(venue&&venueRole==='laptop'&&a.data)void playBoothVoice(a.data);return;}if(a.kind==='fade')return useFade(a.value);
 if(a.kind==='add')return addIds(a.ids);
+if(a.kind==='clear-added')return clearAdded();
 if(a.kind==='load'){addIds([a.video]);return load(a.deck,a.video)}
 const d=decks[a.deck];if(!d?.ready||!d.video)return;
 if(a.kind==='play'){if(partyEnabled){partyFailed.clear();partySide=a.deck;useFade(a.deck==='A'?-1:1);}if(d.prebuffer){d.prebuffer=false;clearTimeout(d.bufTimer);d.player.seekTo(0,true);d.player.unMute();useFade(fade);}d.armed=false;d.player.playVideo();}
@@ -239,7 +253,7 @@ $('picker').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='Arro
  else if(e.key==='Enter'&&(e.target.id==='pickerSearch'||e.target.id==='picker')){e.preventDefault();choosePick(picker.active);}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&picker.side)closePicker(true);});
 document.addEventListener('pointerdown',e=>{if(picker.side&&!$('picker').contains(e.target)&&!$('pickBtn'+picker.side).contains(e.target))closePicker(false);});
-function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status},B:{video:decks.B.video,status:decks.B.status}};}
+function localState(){return {fade,crate,A:{video:decks.A.video,status:decks.A.status,title:$('titleA').textContent},B:{video:decks.B.video,status:decks.B.status,title:$('titleB').textContent}};}
 async function api(path,body){const res=await fetch(base+'api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(4500),cache:'no-store'});const data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error??'Request failed'),{status:res.status});return data;}
 let hostNote='';
 function inviteNotice(code){
@@ -300,6 +314,15 @@ $('add').onsubmit=async e=>{e.preventDefault();if(mode==='host'&&locked)return;c
 if(venue&&venueRole==='guest')return;
 if(mode==='remote'){if(await sendCommand({kind:'add',ids})){$('urls').value='';$('note').textContent=ids.length+' link(s) sent to laptop'+(invalid?' (some links skipped).':'.');}return;}
 const n=addIds(ids);$('note').textContent=n+' added. '+(invalid?invalid+' invalid or unsupported. ':'')+'Up to 20 links per paste; crate holds 150.';if(n)$('urls').value='';};
+$('clearAdded').onclick=async()=>{
+ if(venue||clearBusy||$('clearAdded').disabled)return;
+ if(!window.confirm('Clear added songs from the crate? The built-in film remixes and currently loaded tracks stay.'))return;
+ if(mode==='host'){if(!locked)clearAdded();return;}
+ if(!canPlay||!remoteOnline)return;
+ clearBusy=true;updateControls();
+ try{if(await sendCommand({kind:'clear-added'}))$('note').textContent='Clear sent to laptop. Built-in tracks stay.';}
+ finally{clearBusy=false;updateControls();}
+};
 $('startSession').onsubmit=async e=>{e.preventDefault();if(host)return;$('create').disabled=true;
 try{const out=await api('host',{pin:$('newPin').value});host={code:out.code,token:out.token};$('newPin').value='';ack=0;hostNote='The first paired phone manages invitations.';roomAccess(out);$('hostNote').textContent=inviteNotice(host.code);saveSession();pollHost(host);}
 catch(e){$('hostNote').textContent=e.message;}finally{$('create').disabled=false;}};
